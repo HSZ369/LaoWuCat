@@ -1,0 +1,9 @@
+bin/
+scratch/
+*.pfx
+*.dpapi
+*.key
+*.tmp
+*.partial
+*.lwsource
+feed.json

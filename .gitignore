@@ -1,0 +1,41 @@
+# Build and test output
+/work/
+/output/
+**/bin/
+**/obj/
+**/.tests/
+**/.build/
+**/test-output/
+/pet/tmp/
+/updates/scratch/
+.vs/
+*.user
+*.suo
+*.tmp
+*.log
+*.bak
+*.partial
+*.exe
+*.dll
+*.pdb
+*.zip
+# Images have separate terms and are not part of the GPL source archive.
+/assets/breeds/
+/assets/original/
+/assets/app.ico
+*.png
+*.ico
+# Local data and author credentials
+*.pfx
+*.p12
+*.dpapi
+*.pem
+*.key
+*.secret
+*.lwsource
+*.lwupdate
+*.lwdelta
+.env
+.env.*
+home-v*.json
+friend.txt

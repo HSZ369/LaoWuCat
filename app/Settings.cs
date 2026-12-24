@@ -1,0 +1,290 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Threading;
+
+namespace LaoWuCat
+{
+    partial class Desk
+    {
+        const string SliderTemplate=@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Slider'>
+        <Grid Background='Transparent'><Border Height='7' Background='#E4EDE6' CornerRadius='4' Margin='8,0'/>
+        <Track x:Name='PART_Track'><Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge'><RepeatButton.Template>
+        <ControlTemplate TargetType='RepeatButton'><Border Height='7' Background='#2F9D71' CornerRadius='4'/></ControlTemplate>
+        </RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+        <Track.Thumb><Thumb Width='21' Height='21'><Thumb.Template><ControlTemplate TargetType='Thumb'>
+        <Border Width='21' Height='21' CornerRadius='11' Background='#FFFFFF' BorderBrush='#247E5E' BorderThickness='4'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        <Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' Opacity='0'/></Track.IncreaseRepeatButton></Track></Grid></ControlTemplate>";
+        void Setting(Canvas c,int y,string name,bool value,Action action,string note=null)
+        {
+            var tile=C(396,note==null?48:66);
+            L(tile,name,15,note==null?14:10,14,Ink,true);
+            if(note!=null)L(tile,note,15,35,11.5,Sub,false,303);
+            double ty=tile.Height/2-12;
+            Box(tile,335,ty,45,24,value?Green:"#C9D3CC",12);Box(tile,value?358:338,ty+3,18,18,White,9);
+            Tile(c,0,y,tile,name+(value?" 已开启":" 已关闭"),delegate{action();host.Change();host.Save();Build(true);},White,13);
+        }
+        void Settings()
+        {
+            L(body,"桌宠设置",1,6,20,Ink,true);
+            B(body,254,1,149,38,"版本与公告  ›",()=>Navigate(4,1),Mint,Ink,13,13);
+            var list=Scroll(body,52,455,955);
+            Box(list,0,0,396,156,White,17);
+            L(list,"桌宠大小",15,13,14,Ink,true);
+            var caption=L(list,s.Size+" px",103,14,13,Green,true);
+            B(list,292,9,86,31,"恢复默认",delegate{s.Size=180;host.Change();host.Save();Build(true);},Soft,Green,10,12);
+            var sizeSlider=new Slider{Minimum=72,Maximum=480,SmallChange=1,LargeChange=20,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,TickFrequency=1,Value=s.Size,Width=363,Height=29,Template=(ControlTemplate)XamlReader.Parse(SliderTemplate)};
+            sizeSlider.ValueChanged+=delegate{s.Size=(int)Math.Round(sizeSlider.Value);host.Change();caption.Text=s.Size+" px";};A(list,sizeSlider,16,45);
+            int[] sizes={72,120,180,280,480};
+            for(int i=0;i<5;i++){int k=sizes[i];B(list,16+74*i,81,67,32,k+"",delegate{s.Size=k;host.Change();host.Save();Build(true);},Faint,Ink,9,12);}
+            L(list,"也可以把鼠标移到猫身上，按住 Ctrl 滚动滚轮",16,124,12,Sub);
+            Setting(list,166,"显示桌宠",!s.Hidden,host.TogglePet);
+            Setting(list,221,"开机自启动",Logon.Enabled,delegate{
+#if TEST || SANDBOX
+                Toast("测试版不会修改启动设置");
+#else
+                try{Logon.Toggle(!Logon.Enabled);}catch(Exception ex){Toast(ex.Message);}
+#endif
+            },"登录 Windows 后启动，控制小窗收进托盘");
+            Setting(list,294,"显示今日计数牌",s.ShowCounter,()=>s.ShowCounter=!s.ShowCounter,"仅控制数字显示。隐藏桌宠或暂停动作时仍会计数");
+            Setting(list,367,"原地待着",s.Stay,()=>s.Stay=!s.Stay,"保持位置，仍会随机站立、坐下或睡觉");
+            Setting(list,440,"始终置顶",s.OnTop,()=>s.OnTop=!s.OnTop);
+            Setting(list,495,"暂停猫咪动作",s.Paused,()=>s.Paused=!s.Paused);
+            Setting(list,550,"静音",s.Muted,()=>s.Muted=!s.Muted);
+            Setting(list,605,"获得礼物和抽奖券时提醒",s.UnlockAlert,()=>s.UnlockAlert=!s.UnlockAlert);
+            Setting(list,660,"自动检查更新",s.AutoCheck,delegate{
+                s.AutoCheck=!s.AutoCheck;
+                if(s.AutoCheck&&UpdateClient.IsConfigured)CheckNews(false);
+            },UpdateClient.IsConfigured?"启动时检查，运行期间每 "+Host.CheckMinutes+" 分钟检查一次":"配置作者订阅后可自动接收新消息");
+            Setting(list,733,"公告和版本通知",s.NewsAlert,()=>s.NewsAlert=!s.NewsAlert);
+            B(list,0,794,193,45,"找回猫咪",delegate{host.Home();Toast("猫咪已回到屏幕右下方");},Mint,Ink);
+            B(list,202,794,194,45,"退出桌宠",host.Quit,"#FDE8E0",Alert);
+            Paragraph(list,"隐藏小窗后，单击系统托盘图标或双击猫咪即可重新打开。存档保留在本机，卸载和覆盖更新都会保留。",6,855,380,12);
+            L(list,"次数仅存在本机，不保存按键名称或输入文字。",6,898,12,Sub);
+            L(list,"老吴的猫  v"+UpdateClient.CurrentVersion,4,926,11,Sub,false,390,true);
+        }
+
+        UpdateInfo news;
+        enum UpdateStep { Idle, Downloading, Cancelling, Verifying, Restarting }
+        UpdateStep updateStep;
+        bool Updating {get{return updateStep!=UpdateStep.Idle;}}
+        bool checking;
+        string netMessage="";
+        string updateMessage="";
+        bool updateFailed;
+        int downloadPercent;
+        string downloadRoute="";
+        string TransferText(){return (String.IsNullOrEmpty(downloadRoute)?"正在下载":downloadRoute)+"  "+downloadPercent+"%";}
+        TextBlock progressLabel;
+        Border progressBar;
+        CancellationTokenSource transfer;
+        readonly CancellationTokenSource stop=new CancellationTokenSource();
+        internal void StopChecks(){stop.Cancel();}
+        bool Unread {get{return news!=null&&((news.HasNotice&&s.LastNotice!=news.NoticeId)||(news.HasUpdate&&s.LastRelease!=news.ReleaseId));}}
+        void MarkRead()
+        {
+            if(news==null)return;
+            s.LastNotice=s.AnnouncedNotice=news.NoticeId;s.LastRelease=s.AnnouncedRelease=news.ReleaseId;host.Save();
+        }
+        bool SeeingNews {get{return page==4&&sub==1&&!s.Mini&&IsVisible;}}
+        void NewsPage()
+        {
+            IconButton(body,0,0,38,"back","返回设置",()=>Navigate(4),White);
+            L(body,"版本与公告",50,5,20,Ink,true);Chip(body,311,9,92,"v"+UpdateClient.CurrentVersion,Soft,Green);
+            var content=Scroll(body,52,456,456);
+            progressLabel=null;progressBar=null;
+            // Keep the action above long release notes and source settings.
+            double y=news!=null&&news.HasUpdate?UpdateCard(content):0;
+            bool linked=UpdateClient.IsConfigured;
+            bool imported=linked&&UpdateClient.HasImportedSource;
+            var list=A(content,C(396,linked?(imported?174:157):206),0,y);
+            Box(list,0,0,396,list.Height,"#E0F3E8",17);
+            L(list,linked?"已订阅作者更新":"更新订阅尚未启用",17,15,16,Ink,true);
+            if(linked){
+                string sourceUrl=UpdateClient.SourceUrl;
+                var t=L(list,sourceUrl==Protocol.PublicFeed?"老吴的猫  ·  更新线路自动切换":sourceUrl,17,47,12,Green,false,360);
+                t.IsHitTestVisible=true;t.ToolTip=sourceUrl;
+                B(list,16,79,172,38,checking?"正在检查…":"检查更新",()=>CheckNews(true),Ink,White).IsEnabled=!checking&&!Updating;
+                B(list,198,79,177,38,"更换订阅文件",ImportSource,White,Ink).IsEnabled=!checking&&!Updating;
+                if(imported)B(list,14,128,168,33,"恢复默认订阅",delegate{
+                    Ask("恢复默认订阅","这会移除手动导入的订阅。若安装包没有内置订阅，软件将停止联网检查。","恢复默认",delegate{
+                        try{UpdateClient.RestoreDefaultSource();RefreshFeed();}catch(Exception ex){Toast(ex.Message);}
+                    });
+                },White,Green,11,12).IsEnabled=!checking&&!Updating;
+                L(list,s.AutoCheck?"启动时及每 "+Host.CheckMinutes+" 分钟自动检查":"仅手动检查",imported?198:17,imported?136:128,12,Green);
+            }else{
+                Paragraph(list,"收到作者发送的 .lwsource 订阅文件后，可以在这里导入。启用前完全离线，打字、扭蛋和熔炉都可用。",17,52,356,13);
+                B(list,16,145,363,43,"导入作者订阅文件",ImportSource).IsEnabled=!checking&&!Updating;
+            }
+            y+=list.Height+12;
+            if(netMessage.Length>0){var t=Paragraph(content,netMessage,7,y,381,12,Sub);t.Measure(new Size(381,double.PositiveInfinity));y+=t.DesiredSize.Height+13;}
+            if(news!=null&&news.HasNotice)y=NewsCard(content,y,news.NoticeTitle,news.NoticeBody);
+            if(news==null||(!news.HasUpdate&&!news.HasNotice)){
+                if(linked)
+                    y=NewsCard(content,y,"版本提醒",s.AutoCheck?"有新版本时，在这里点击「立即更新」即可升级。桌宠会自动保存进度，保留已有收藏和打字记录。":"点击上方「检查更新」即可获取最新来信和版本。");
+                else y=NewsCard(content,y,"离线升级","拿到作者发布的新版安装包后，双击运行即可原位升级。安装器会保留打字次数、皮肤、搭配和礼物图鉴。");
+            }
+            content.Height=Math.Max(456,y+8);
+        }
+        double UpdateCard(Canvas list)
+        {
+            var card=C(396,0);
+            Box(card,16,15,34,34,Mint,11);
+            I(card,"redo",23,22,20,Green);
+            L(card,"新版本  v"+news.Version,60,20,16,Ink,true,235);
+            Chip(card,298,22,82,Updating?"正在更新":updateFailed?"可重试":"可更新",updateFailed?Peach:Soft,updateFailed?Alert:Green);
+            bool compact=news.AtlasSize>0;
+            string small=((news.DeltaSize>0?news.DeltaSize:news.ChangeBytes)/1048576.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture);
+            string summary=compact?"优先下载约 "+small+" MB，必要时自动下载完整包。\n校验后自动保存进度，只重启桌宠。":
+                "下载并校验更新后，会自动保存进度，只重启桌宠。\n原有存档、收藏和打字记录都会保留。";
+            Paragraph(card,summary,17,58,362,12.5);
+            double y=110;
+            if(!Updating){
+                string size=(news.SizeBytes/1048576.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture);
+                B(card,16,y,364,41,"立即更新 · "+(compact?"优先增量":size+" MB"),Download,Ink,White,12,14).IsEnabled=!checking;
+            }else{
+                bool canCancel=updateStep==UpdateStep.Downloading;
+                string status=canCancel?TransferText():
+                    updateStep==UpdateStep.Cancelling?"正在取消下载…":
+                    updateStep==UpdateStep.Verifying?"下载完成，正在校验更新…":"校验通过，正在保存进度并重启桌宠…";
+                progressLabel=L(card,status,17,y,13,Green,true,canCancel?245:360);
+                progressBar=Bar(card,17,y+29,canCancel?246:362,7,downloadPercent/100.0,Green,Faint);
+                if(canCancel)B(card,279,y,101,40,"取消下载",CancelDownload,Soft,Green,11,12);
+            }
+            y+=42;
+            if(updateMessage.Length>0){
+                var message=Paragraph(card,updateMessage,17,y+9,362,12,updateFailed?Alert:Sub);
+                message.Measure(new Size(362,double.PositiveInfinity));
+                y+=message.DesiredSize.Height+9;
+            }
+            if(!String.IsNullOrWhiteSpace(news.Notes)){
+                Box(card,17,y+14,362,1,Faint,0);
+                L(card,"更新内容",17,y+25,13,Ink,true);
+                var notes=Paragraph(card,news.Notes,17,y+48,362,12.5);
+                notes.Measure(new Size(362,double.PositiveInfinity));
+                y+=notes.DesiredSize.Height+48;
+            }
+            card.Height=y+16;
+            Box(list,0,0,396,card.Height,White,17,Faint);
+            A(list,card,0,0);
+            return card.Height+12;
+        }
+        double NewsCard(Canvas list,double y,string title,string text)
+        {
+            var card=C(396,0);
+            var header=Paragraph(card,title,17,15,361,16,Ink);header.FontWeight=FontWeights.Bold;header.Measure(new Size(361,500));
+            var note=Paragraph(card,text,17,23+header.DesiredSize.Height,361,13);
+            note.Measure(new Size(361,double.PositiveInfinity));
+            double after=header.DesiredSize.Height+note.DesiredSize.Height+36;
+            card.Height=after+6;Box(list,0,y,396,card.Height,White,16);A(list,card,0,y);
+            return y+card.Height+12;
+        }
+        void ImportSource()
+        {
+            var pick=new Microsoft.Win32.OpenFileDialog{Title="选择作者签名的订阅文件",Filter="老吴的猫作者订阅|*.lwsource",CheckFileExists=true};
+            if(pick.ShowDialog(this)!=true)return;
+            try{UpdateClient.ImportSource(pick.FileName);RefreshFeed();}catch(Exception ex){netMessage=ex.Message;Build();}
+        }
+        void RefreshFeed(){
+            news=UpdateClient.ReadCached();updateMessage="";updateFailed=false;netMessage="";Build();
+            if(UpdateClient.IsConfigured)CheckNews(true);
+        }
+        public async void CheckNews(bool manual)
+        {
+            if(checking||Updating||!UpdateClient.IsConfigured||stop.IsCancellationRequested)return;
+            checking=true;netMessage="正在检查…";if(SeeingNews)Build(true);
+            try{
+                var next=await UpdateClient.CheckAsync(stop.Token);
+                if(stop.IsCancellationRequested)return;
+                if(news==null||news.ReleaseId!=next.ReleaseId){updateMessage="";updateFailed=false;}
+                news=next;
+                netMessage=DateTime.Now.ToString("HH:mm")+(news.HasUpdate?"  有新版本可用":"  当前已是最新版本");
+                if(SeeingNews)MarkRead();
+                else if(Unread&&s.NewsAlert&&((news.HasNotice&&s.AnnouncedNotice!=news.NoticeId)||(news.HasUpdate&&s.AnnouncedRelease!=news.ReleaseId))){
+                    host.Alert(news.HasUpdate?"老吴的猫  ·  发现 v"+news.Version:news.NoticeTitle,news.HasUpdate?news.Notes:news.NoticeBody);
+                    if(!s.Hidden)host.Pet.Say("收到新消息，打开小窗看看吧");
+                    s.AnnouncedNotice=news.NoticeId;s.AnnouncedRelease=news.ReleaseId;host.Save();
+                }
+            }catch(OperationCanceledException){netMessage="检查超时，稍后可以重试。";}
+            catch(Exception ex){netMessage="检查未完成。"+ex.Message;}
+            finally{checking=false;if(!host.Closed&&SeeingNews)Build(true);else if(!host.Closed&&Unread&&IsVisible)FromPet();}
+        }
+        void CancelDownload()
+        {
+            if(updateStep!=UpdateStep.Downloading||transfer==null)return;
+            updateStep=UpdateStep.Cancelling;
+            transfer.Cancel();
+            if(!host.Closed&&SeeingNews)Build(true);
+        }
+        async void Download()
+        {
+            if(news==null||!news.HasUpdate||Updating||checking||host.Closed||stop.IsCancellationRequested)return;
+            // Cancel just this transfer. Cancelling must leave future checks and
+            // retries available, whereas exiting the app must stop both.
+            using(var request=CancellationTokenSource.CreateLinkedTokenSource(stop.Token)){
+                transfer=request;
+                updateStep=UpdateStep.Downloading;
+                downloadPercent=0;downloadRoute="";updateMessage="";updateFailed=false;
+                try{
+                    if(SeeingNews)Build();
+                    var progress=new Progress<int>(p=>{
+                        if(transfer!=request||updateStep!=UpdateStep.Downloading||request.IsCancellationRequested)return;
+                        downloadPercent=Math.Max(0,Math.Min(100,p));
+                        if(SeeingNews&&progressLabel!=null&&progressBar!=null){
+                            progressLabel.Text=TransferText();
+                            progressBar.Width=246*downloadPercent/100.0;
+                        }
+                    });
+                    var route=new Progress<string>(label=>{
+                        if(transfer!=request||updateStep!=UpdateStep.Downloading||request.IsCancellationRequested)return;
+                        downloadRoute=label;downloadPercent=0;
+                        if(SeeingNews&&progressLabel!=null&&progressBar!=null){
+                            progressLabel.Text=label+"…";progressBar.Width=0;
+                        }
+                    });
+                    string downloaded=await UpdateClient.DownloadWithStatusAsync(news,progress,request.Token,route);
+                    request.Token.ThrowIfCancellationRequested();
+                    if(host.Closed||stop.IsCancellationRequested)return;
+                    updateStep=UpdateStep.Verifying;downloadPercent=100;
+                    if(SeeingNews)Build(true);
+                    using(var handoff=await LaoWuCat.InAppUpdate.PrepareAsync(news,downloaded,stop.Token)){
+                        Dispatcher.VerifyAccess();
+                        if(host.Closed||stop.IsCancellationRequested)return;
+                        updateStep=UpdateStep.Restarting;
+                        if(SeeingNews){
+                            Build(true);
+                            // Paint the status before leaving the app, without
+                            // making progress conditional on panel visibility.
+                            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                        }
+                        if(host.Closed||stop.IsCancellationRequested||request.IsCancellationRequested)return;
+                        if(!host.SaveForUpdate())throw new IOException("未能保存进度，已暂停更新。");
+                        handoff.Commit();
+                        host.Quit();
+                    }
+                }catch(Exception ex){
+                    if(host.Closed||stop.IsCancellationRequested)return;
+                    if(request.IsCancellationRequested){
+                        updateMessage="已取消下载，仍在使用当前版本。";
+                    }else{
+                        updateFailed=true;
+                        string reason=ex is OperationCanceledException?"连接超时。":ex.Message;
+                        updateMessage="更新未完成。"+reason+" 点击「立即更新」即可在这里重试。";
+                        if(!SeeingNews){
+                            if(IsVisible)Toast("更新未完成，可到「版本与公告」重试。");
+                            else host.Alert("老吴的猫 · 更新未完成","点击打开「版本与公告」即可重试。");
+                        }
+                    }
+                }finally{
+                    transfer=null;updateStep=UpdateStep.Idle;
+                    progressLabel=null;progressBar=null;
+                    if(!host.Closed&&!stop.IsCancellationRequested&&SeeingNews)Build(true);
+                }
+            }
+        }
+    }
+}

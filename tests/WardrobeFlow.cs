@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace LaoWuCat
+{
+    partial class Checks
+    {
+        static Button[] WardrobeTiles(Desk desk)
+        {
+            desk.Frame.UpdateLayout();
+            var list=Elements<ScrollViewer>(desk.body).Single();
+            return ((Canvas)list.Content).Children.OfType<Button>().Where(b=>b.Content is Canvas).ToArray();
+        }
+
+        static void CheckTiles(Desk desk,IEnumerable<Item> expected,string label)
+        {
+            var names=WardrobeTiles(desk).Select(b=>AutomationProperties.GetName(b)).OrderBy(n=>n);
+            Check(names.SequenceEqual(expected.Select(i=>i.Name).OrderBy(n=>n)),label);
+        }
+
+        static void PickTile(Desk desk,Item item)
+        {
+            var tile=WardrobeTiles(desk).Single(b=>AutomationProperties.GetName(b)==item.Name);
+            tile.BringIntoView();Pump(20);
+            Click(desk.Frame,item.Name);
+            Check(desk.body.Children.OfType<TextBlock>().Any(t=>t.Text==item.Name),"preview title "+item.Id);
+        }
+
+        static void CheckTryOn(Desk desk,PetState state,Item locked)
+        {
+            string before=state.Get(locked.Group);
+            PickTile(desk,locked);
+            Check(!state.Owns(locked)&&state.Get(locked.Group)==before,"locked preview leaves outfit unchanged "+locked.Id);
+            Check(desk.body.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("试穿中"))&&
+                desk.body.Children.OfType<Button>().Any(b=>b.IsEnabled&&AutomationProperties.GetName(b)=="去抽奖"),
+                "locked item shows trial and draw action "+locked.Id);
+        }
+
+        // Compare the actual preview before and after trying on the clover.
+        // Use head silhouette instead of window centre: the tail shifts the
+        // sprite's bounding box. Capturing only CatVisual excludes the UI.
+        static byte[] WardrobePixels(Desk desk)
+        {
+            var cat=desk.body.Children.OfType<CatVisual>().Single();
+            var visual=new DrawingVisual();
+            using(var d=visual.RenderOpen())
+                d.DrawRectangle(new VisualBrush(cat){ViewboxUnits=BrushMappingMode.Absolute,
+                    Viewbox=new Rect(0,0,cat.ActualWidth,cat.ActualHeight)},null,new Rect(0,0,200,200));
+            var bitmap=new RenderTargetBitmap(200,200,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var pixels=new byte[200*200*4];bitmap.CopyPixels(pixels,800,0);
+            return pixels;
+        }
+
+        static void CloverTrial(Host h)
+        {
+            var p=h.Panel;var s=h.S;
+            var leopard=Catalog.Find("leopard");var clover=Catalog.Find("n8");
+            s.Give(leopard);
+            Click(p.Frame,"衣橱");PickTile(p,leopard);Click(p.Frame,"换上");
+            Click(p.Frame,"领饰");
+            Check(s.Skin=="leopard"&&s.Hat==""&&s.Neck==""&&!s.Owns(clover),"Bengal before clover trial");
+            var plain=WardrobePixels(p);
+            CheckTryOn(p,s,clover);p.DeskTestShot("wardrobe-clover");
+            var trial=WardrobePixels(p);
+            double face=0,leaf=0,height=0;int rows=0,green=0;
+            for(int y=0;y<200;y++){
+                int left=200,right=-1;
+                for(int x=0;x<200;x++){
+                    int k=(y*200+x)*4;
+                    if(plain[k+3]>160){left=Math.Min(left,x);right=x;}
+                    if(trial[k+3]<160||trial[k+1]<trial[k+2]+25||trial[k+1]<trial[k]+25)continue;
+                    if(Math.Abs(trial[k+1]-plain[k+1])+Math.Abs(trial[k+2]-plain[k+2])<40)continue;
+                    leaf+=x;height+=y;green++;
+                }
+                if(y>=50&&y<=68&&right>left){face+=(left+right)*.5;rows++;}
+            }
+            Check(rows>=15&&green>40,"visible Bengal face and green clover in preview");
+            face/=rows;leaf/=green;height/=green;
+            Console.WriteLine("Bengal preview face x={0:F1}, clover ({1:F1}, {2:F1}) on 200px grid",face,leaf,height);
+            Check(Math.Abs(leaf-face)<=5&&height>78&&height<137,"clover centred below Bengal face");
+        }
+
+        static void GalleryTrials(Desk p,PetState s)
+        {
+            var frame=p.Frame;var worn=s.Copy();long tickets=s.Tickets;
+            var owned=new Dictionary<string,int>(s.Inventory);
+            Click(frame,"衣橱");Click(frame,"头饰");Click(frame,"本期上新");
+            var last=Catalog.Sets.Last();
+            CheckTryOn(p,s,last[0]);
+            for(int g=1;g<4;g++){
+                Click(frame,Item.Groups[g+1]);
+                Check(p.body.Children.OfType<TextBlock>().Any(t=>t.Text==last[g].Name),
+                      "new-items tab carries the matching piece "+last[g].Id);
+                Check(Elements<ScrollViewer>(p.body).Single().VerticalOffset>0,"keeps selected piece on screen "+g);
+            }
+            Click(frame,"主题套装");
+            Check(Elements<TextBlock>(p.mask).Any(t=>t.Text==Catalog.Themes.Last()&&t.FontSize>16),
+                "gallery follows the selected accessory");
+            for(int tier=0;tier<Item.Tiers.Length;tier++){
+                Click(p.mask,Item.Tiers[tier]);
+                for(int n=0;n<Catalog.Sets.Length;n++){
+                    var group=Catalog.Sets[n];if(group[0].Rank!=tier)continue;
+                    Click(p.mask,"整套试穿"+Catalog.Themes[n]);
+                    var labels=Elements<Button>(p.mask).Where(b=>b.IsEnabled).Select(b=>AutomationProperties.GetName(b)).ToArray();
+                    Check(group.All(q=>labels.Contains("试穿"+q.Name))&&labels.Contains("去抽奖")&&!labels.Contains("换上整套"),
+                        "locked set only allows trial and draw "+n);
+                    Check(Elements<TextBlock>(p.mask).Any(t=>t.Text==Catalog.Themes[n]&&t.FontSize>16),
+                        "gallery title "+n);
+                }
+            }
+            Click(p.mask,"去抽奖");
+            Check(p.mask==null&&Elements<Button>(p.Frame).Any(b=>AutomationProperties.GetName(b)=="抽 1 次"),
+                "draw action opens lottery without spending");
+            Click(frame,"衣橱");Click(frame,"主题套装");Click(p.mask,"普通");
+            Click(p.mask,"整套试穿"+Catalog.Themes[1]);
+            var target=Catalog.Sets[1][1];
+            Click(p.mask,"试穿"+target.Name);
+            Check(p.mask==null&&p.body.Children.OfType<TextBlock>().Any(t=>t.Text==target.Name)&&!s.Owns(target),
+                "single piece from set opens a locked preview in the wardrobe");
+            Check(owned.Count==s.Inventory.Count&&owned.All(x=>s.Qty(x.Key)==x.Value)&&s.Tickets==tickets&&
+                Enumerable.Range(0,5).All(g=>s.Get(g)==worn.Get(g)),"30 set previews leave inventory, tickets and equipment intact");
+        }
+
+        static void WardrobeFlow(Host h)
+        {
+            // Run before the first random draw, when locked fixtures are
+            // deterministic. Return the walkthrough's starter items intact.
+            var s=h.S;var p=h.Panel;var frame=p.Frame;
+            var outfit=s.Copy();var inventory=new Dictionary<string,int>(s.Inventory);
+            var marks=new List<string>(s.NewItems);var recent=new List<string>(s.Recent);
+            var looks=new List<Outfit>(s.Looks);
+            try{
+                CloverTrial(h);GalleryTrials(p,s);
+                string[] ids={"lihua","h46","n40","e34","p60"};
+                int[] counts={13,30,30,30,30};
+                for(int g=0;g<ids.Length;g++){
+                    var all=Catalog.Pool.Where(i=>i.Group==g).ToArray();
+                    var added=all.Where(i=>i.IsNew||i.IsNewCat).ToArray();
+                    var target=Catalog.Find(ids[g]);
+                    Check(added.Length==counts[g]&&added.Contains(target),"release catalog "+g);
+                    Click(frame,"衣橱");if(g>0)Click(frame,Item.Groups[g]);
+                    CheckTiles(p,all,"all items after navigation "+g);
+                    Click(frame,"只看拥有");CheckTiles(p,all.Where(s.Owns),"owned filter "+g);
+                    Click(frame,"全部等级   ⌄");Click(frame,"传说");
+                    Click(frame,g==0?"近期猫咪":"本期上新");
+                    CheckTiles(p,added,"release includes locked items and resets old filters "+g);
+                    var first=AutomationProperties.GetName(WardrobeTiles(p).First());
+                    Check(p.body.Children.OfType<TextBlock>().Any(t=>t.Text==first),"first release preview "+g);
+                    p.DeskTestShot("wardrobe-new-"+g);
+                    CheckTryOn(p,s,added.Last(i=>!s.Owns(i)));
+                    Click(frame,"只看拥有");
+                    CheckTiles(p,added.Where(s.Owns),"owned release items "+g);
+                    if(g==0)Click(frame,"✓  已拥有");
+                    else Click(frame,"查看全部上新");
+                    CheckTiles(p,added,"restore release items "+g);
+                    Click(frame,g==0?"近期猫咪":"本期上新");CheckTiles(p,all,"leave release filter "+g);
+                    Click(frame,g==0?"近期猫咪":"本期上新");
+                    // Finish on the target tier so the ownership toggle below
+                    // also verifies all three filters at the same time.
+                    string current="全部等级";
+                    foreach(var rank in Enumerable.Range(0,Item.Tiers.Length).OrderBy(r=>r==target.Rank)){
+                        Click(frame,current+"   ⌄");current=Item.Tiers[rank];Click(frame,current);
+                        CheckTiles(p,added.Where(i=>i.Rank==rank),"release tier "+g+"/"+rank);
+                    }
+                    if(g>0)s.Give(target);
+                    Click(frame,"只看拥有");
+                    CheckTiles(p,new[]{target},"release with tier and ownership "+g);
+                    Check(s.NewItems.Contains(target.Id),"opening filters keeps unread mark "+g);
+                    PickTile(p,target);Check(!s.NewItems.Contains(target.Id),"tile clears unread only "+g);
+                    CheckTiles(p,new[]{target},"read item is still a release item "+g);
+                    Click(frame,"换上");Check(s.Get(g)==target.Id,"wear release item "+g);
+                    if(g>0){
+                        Click(frame,"取下");
+                        Check(s.Get(g)==""&&p.body.Children.OfType<TextBlock>().Any(t=>t.Text=="选择下方"+Item.Groups[g]+"试穿"),
+                            "removing item clears preview "+g);
+                        PickTile(p,target);Click(frame,"换上");
+                    }
+                }
+                Click(frame,"我的搭配");Click(frame,"保存当前搭配");
+                Check(s.Looks.Count==1&&Enumerable.Range(0,5).All(g=>s.Looks[0].Get(g)==ids[g]),"save new outfit");
+                p.DeskTestShot("wardrobe-outfit");
+                Click(frame,"取下所有装饰");
+                Check(s.Skin==ids[0]&&Enumerable.Range(1,4).All(g=>s.Get(g)==""),"remove new accessories together");
+                long tickets=s.Tickets;
+                Click(frame,"主题套装");Click(p.mask,"普通");Click(p.mask,"整套试穿"+Catalog.Themes[0]);
+                p.DeskTestShot("wardrobe-complete804");
+                Click(p.mask,"换上整套");
+                var active=h.Data.Load();
+                Check(p.mask==null&&tickets==s.Tickets&&Enumerable.Range(0,5).All(g=>s.Get(g)==ids[g]&&active.Get(g)==ids[g]),
+                    "one click wears four pieces, keeps the cat and saves without spending");
+                Click(frame,"主题套装");
+                Check(Elements<Button>(p.mask).Any(b=>!b.IsEnabled&&AutomationProperties.GetName(b)=="整套已穿戴"),
+                      "no duplicate wear action");
+                Click(p.mask,"试穿"+Catalog.Sets[0][2].Name);
+                Click(frame,"我的搭配");Click(frame,"取下所有装饰");
+                Click(frame,"我的搭配");Click(frame,"换上搭配");
+                var saved=h.Data.Load();
+                Check(saved.Looks.Count==1&&Enumerable.Range(0,5).All(g=>s.Get(g)==ids[g]&&
+                    saved.Get(g)==ids[g]&&saved.Looks[0].Get(g)==ids[g]),"restore and persist complete new outfit");
+                Console.WriteLine("PASS wardrobe releases, five categories, locked clover trial and complete outfit");
+            }finally{
+                s.Assign(outfit);s.Inventory=inventory;s.NewItems=marks;s.Recent=recent;s.Looks=looks;
+                h.Change();h.Save();
+            }
+        }
+    }
+}

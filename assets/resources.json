@@ -1,0 +1,218 @@
+[
+  {
+    "name": "aurora.png",
+    "location": "assets/breeds/aurora.png",
+    "size": 2403603,
+    "sha256": "9E0C2643B49CD7D9A0741212255D321C38E5DE8297FF7C14BC16A2907D1EF8E3"
+  },
+  {
+    "name": "black.png",
+    "location": "assets/breeds/black.png",
+    "size": 1507052,
+    "sha256": "DB997B97C905D9FA524657988A10321458933F7D4AF3E8C7BB5053C5E998B15F"
+  },
+  {
+    "name": "blue.png",
+    "location": "assets/breeds/blue.png",
+    "size": 2205966,
+    "sha256": "2EBE560AABC20350C89EFD647C36FBB264927293D5375BB867BF2B6A9F48191A"
+  },
+  {
+    "name": "bobtail.png",
+    "location": "assets/breeds/bobtail.png",
+    "size": 1772337,
+    "sha256": "8F1DE11D0F9AAD95B46D06F19C984592B0955267E0955E50A07A0E923702ABE9"
+  },
+  {
+    "name": "calico.png",
+    "location": "assets/breeds/calico.png",
+    "size": 1818560,
+    "sha256": "5F5F2A6DE2F070759F8FE5C3CC5D4B3EC4D9B987C293A2F13B2EF1FAE71A489C"
+  },
+  {
+    "name": "chinchilla.png",
+    "location": "assets/breeds/chinchilla.png",
+    "size": 2206292,
+    "sha256": "79845C17839190B997110E869A21417137D75DA9BC911B991C6A632BE12257A1"
+  },
+  {
+    "name": "cocoa.png",
+    "location": "assets/breeds/cocoa.png",
+    "size": 2467268,
+    "sha256": "2B5FE085EE686205BB3816E54FC2944A5DC720C455D09AF90BDBE184DEDDD916"
+  },
+  {
+    "name": "cow.png",
+    "location": "assets/breeds/cow.png",
+    "size": 1573042,
+    "sha256": "46FD788AAFE322E5E03D68B29512ECEA412EA91475571EE8BD5283294B97680A"
+  },
+  {
+    "name": "cream.png",
+    "location": "assets/breeds/cream.png",
+    "size": 2076877,
+    "sha256": "DD6199AFAC43326CB9C21D065908F7F95DFFD7B57F723A5C83ED6BF05944DB42"
+  },
+  {
+    "name": "devon.png",
+    "location": "assets/breeds/devon.png",
+    "size": 3036075,
+    "sha256": "DBEC620A51EAB1D4B0CDF934EBCD0833DF3DE958FA34D01ED8DA12B89A41A948"
+  },
+  {
+    "name": "elf.png",
+    "location": "assets/breeds/elf.png",
+    "size": 1638998,
+    "sha256": "9605E456AE98F6F6A9355931546DF22E62D1638733F90FD42869291AAED9AE35"
+  },
+  {
+    "name": "exotic.png",
+    "location": "assets/breeds/exotic.png",
+    "size": 2379852,
+    "sha256": "986C5E7438AABBF11252008D4C32043B336CFEF6705AD5AE08E31DB415EAA969"
+  },
+  {
+    "name": "forest.png",
+    "location": "assets/breeds/forest.png",
+    "size": 2213533,
+    "sha256": "FBC102F30558DFE16D8230841324D1902A3AE979C08254B5C8354F4B34E2C6D0"
+  },
+  {
+    "name": "galaxy.png",
+    "location": "assets/breeds/galaxy.png",
+    "size": 2123910,
+    "sha256": "9C1EAD7D14CD1B0350D52516F3B50E993A7B3F25637C3049F736E86DAD635394"
+  },
+  {
+    "name": "gold.png",
+    "location": "assets/breeds/gold.png",
+    "size": 2165205,
+    "sha256": "410BAD6CFBBA48C43B20996FE8095996950F5DF78DCF4BD326133F794C3FCE08"
+  },
+  {
+    "name": "havana.png",
+    "location": "assets/breeds/havana.png",
+    "size": 1585233,
+    "sha256": "1B31DA54CCD7B1D1A91EF933B10247CEDC1E98C4E1268105E083DC52EA80E9C5"
+  },
+  {
+    "name": "koi.png",
+    "location": "assets/breeds/koi.png",
+    "size": 2204912,
+    "sha256": "724AF7AC48F6F0E88F1F8579263336F277CF67F33ABC75E5A4AC74C653E492AA"
+  },
+  {
+    "name": "leopard.png",
+    "location": "assets/breeds/leopard.png",
+    "size": 2039058,
+    "sha256": "1B8C79A9064467A1F703009D3085EED7F1B9E7DCE6C689D13421F1B01BB3A21B"
+  },
+  {
+    "name": "lihua.png",
+    "location": "assets/breeds/lihua.png",
+    "size": 2122150,
+    "sha256": "B46F9CCE674A457FA7555D83B1776B0A5CD72F6DB8F5BE40DFCE52162CE2A8EF"
+  },
+  {
+    "name": "mau.png",
+    "location": "assets/breeds/mau.png",
+    "size": 1806072,
+    "sha256": "A3CACE6546DD40C4167D47BF6371D7EA007798288B267ABEBA361A657B8844EE"
+  },
+  {
+    "name": "orange.png",
+    "location": "assets/breeds/orange.png",
+    "size": 2000015,
+    "sha256": "989091187CA6654178193D3BD672778FC1AC8735F44C0DF7134B262E628FF282"
+  },
+  {
+    "name": "rag.png",
+    "location": "assets/breeds/rag.png",
+    "size": 2029569,
+    "sha256": "F7D8662626845F41036BF386593FB6CA667C0218AA2A46B7A7A786439A5F468E"
+  },
+  {
+    "name": "red.png",
+    "location": "assets/breeds/red.png",
+    "size": 1959045,
+    "sha256": "39227B77BB7F58D0510E688AD6547597532C414AECF3DF6855FAAE6AD2804D6E"
+  },
+  {
+    "name": "sakura.png",
+    "location": "assets/breeds/sakura.png",
+    "size": 2919004,
+    "sha256": "7F44E76916B1B9554ED5F297E04D89C5201CEF1A78A67D1048EF7F8931270C49"
+  },
+  {
+    "name": "siam.png",
+    "location": "assets/breeds/siam.png",
+    "size": 3139938,
+    "sha256": "049DB5263EDAB4E65CD062A769A826D5C1AEC11BF8454ECE8C9CCFCFB9338E65"
+  },
+  {
+    "name": "silver.png",
+    "location": "assets/breeds/silver.png",
+    "size": 1994673,
+    "sha256": "8056344A48EF19CDC8F2C00EA196B9297CAB2127B0B6FA57849525CD44DC1CE1"
+  },
+  {
+    "name": "smoke.png",
+    "location": "assets/breeds/smoke.png",
+    "size": 2145122,
+    "sha256": "4E8DCA5BF9A0B8342C004BA2331FDD6B4B4A1386B8B68665353384E0CA5E7550"
+  },
+  {
+    "name": "snow.png",
+    "location": "assets/breeds/snow.png",
+    "size": 2766539,
+    "sha256": "A4024BCE03F7B422A8416D55AF785237B6FA02F3C03617B86BB5094D47C0059D"
+  },
+  {
+    "name": "snowshoe.png",
+    "location": "assets/breeds/snowshoe.png",
+    "size": 1909191,
+    "sha256": "BD0029AACDF1ACA713E25C9C7DC79E75C9C4F2A3DC3CD63435A033DF80447D3B"
+  },
+  {
+    "name": "van.png",
+    "location": "assets/breeds/van.png",
+    "size": 2172746,
+    "sha256": "D4F486CB6CC3424FD99E54574428280884CD514BF915F53F8B16EBB43E383674"
+  },
+  {
+    "name": "cat.png",
+    "location": "assets/original/cat.png",
+    "size": 2181114,
+    "sha256": "F2B41CA95AF1180922A6B88652E034FD9E6AEF2AA562449BF061E9296B511799"
+  },
+  {
+    "name": "gifts.png",
+    "location": "assets/original/gifts.png",
+    "size": 2051064,
+    "sha256": "A4EC34E328A1832FD283826F629C4A9BFC1E2524D0D6E1D5724CDBBA64964C8F"
+  },
+  {
+    "name": "look.png",
+    "location": "assets/original/look.png",
+    "size": 1696925,
+    "sha256": "28014CD6BA2014B0052CCBCBFA71D57E92ED2ACD2495C8DC84B5B7463ED59D82"
+  },
+  {
+    "name": "walk.png",
+    "location": "assets/original/walk.png",
+    "size": 1878884,
+    "sha256": "F07222DB757A88423C0995E7D0E99DAE41116F6828F7F30180607FE7BA040E15"
+  },
+  {
+    "name": "app.ico",
+    "location": "assets/app.ico",
+    "size": 43667,
+    "sha256": "7569CED2F1E3CBD125AF1EE3254059295D512BD22853E5F519D60A9D7829C768"
+  },
+  {
+    "name": "frames.txt",
+    "location": "assets/frames.txt",
+    "size": 12525,
+    "sha256": "BA255C09E1A1EB533001D94235D9A1941C8B5BF3A2D019E178F1EE1FB49EAC10"
+  }
+]

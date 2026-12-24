@@ -1,0 +1,2 @@
+# Sprite frame overrides. Asset.index x y width height
+

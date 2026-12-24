@@ -1,0 +1,88 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+
+namespace LaoWuCat
+{
+    static partial class Checks
+    {
+        internal static void Capture(UIElement e,string file,int w,int h)
+        {
+            e.Measure(new Size(w,h));e.Arrange(new Rect(0,0,w,h));e.UpdateLayout();
+            var b=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);b.Render(e);
+            var p=new PngBitmapEncoder();p.Frames.Add(BitmapFrame.Create(b));
+            using(var s=File.Create(file+".png"))p.Save(s);
+        }
+        static void ReviewSprites()
+        {
+            var all=new System.Windows.Controls.Primitives.UniformGrid{Columns=10,Rows=Catalog.Cats.Length,Background=Art.B("#E3F2E7")};
+            int j=0;
+            foreach(Item cat in Catalog.Cats){
+                foreach(int f in new[]{5,4,6,8,16,26,27,17,22,104}){
+                    var v=new CatVisual();v.Pose(cat.Id,f,false,"h"+(j%46),"n"+(j%40),"");
+                    if(f==6)v.SetProp("p"+(j%60));
+                    all.Children.Add(v);
+                }
+                j++;
+            }
+            Capture(all,"work/cats",1100,110*Catalog.Cats.Length);
+            var sets=new System.Windows.Controls.Primitives.UniformGrid{Columns=6,Rows=5,Background=Art.B(Art.Paper)};
+            for(int i=0;i<Catalog.Sets.Length;i++){
+                var look=new Outfit{Skin=Catalog.Cats[i%Catalog.Cats.Length].Id};
+                foreach(var part in Catalog.Sets[i])look.Set(part.Group,part.Id);
+                var cat=new CatVisual{Still=true};cat.Dress(look);sets.Children.Add(cat);
+            }
+            Capture(sets,"work/themes804",1080,900);
+            ReviewMotions();
+            int rows=(Catalog.Pool.Length-Catalog.Cats.Length+11)/12;
+            var acc=new System.Windows.Controls.Primitives.UniformGrid{Columns=12,Rows=rows,Background=Art.B(Art.Paper)};
+            foreach(var item in Catalog.Pool.Where(i=>i.Group!=0)){
+                var art=new Artwork(68,68,100,100,d=>Art.Decoration(d,item));acc.Children.Add(art);
+            }
+            Capture(acc,"work/accessories",960,rows*80);
+            Console.WriteLine("OK rendered "+all.Children.Count+" poses, "+acc.Children.Count+" decorations");
+        }
+        static void ReviewMotions()
+        {
+            int frames=0;
+            foreach(var item in Catalog.Pool.Where(it=>it.IsNew&&it.Group==3)){
+                var seen=new System.Collections.Generic.HashSet<int>();
+                for(int f=0;f<24;f++){
+                    var v=new DrawingVisual();
+                    using(var dc=v.RenderOpen()){
+                        dc.PushTransform(new ScaleTransform(1.8,1.8));
+                        Art.EffectDrop804.Animate(dc,item,Math.PI*f/12);dc.Pop();
+                    }
+                    var b=new RenderTargetBitmap(180,180,96,96,PixelFormats.Pbgra32);b.Render(v);
+                    var pixels=new byte[180*180*4];b.CopyPixels(pixels,720,0);
+                    int ink=0,hash=17;
+                    for(int x=0;x<180;x++)for(int y=0;y<180;y++){
+                        var a=pixels[(y*180+x)*4+3];hash=unchecked(hash*31+a);
+                        if(a<=12)continue;
+                        ink++;
+                        if(x==0||x==179||y==0||y==179||(x>=77&&x<=103&&y>=32&&y<68))
+                            throw new Exception(item.Id+" clipped or covering eyes at "+x+","+y);
+                    }
+                    if(ink<15)throw new Exception(item.Id+" invisible");
+                    seen.Add(hash);frames++;
+                }
+                if(seen.Count<20)throw new Exception(item.Id+" has too little motion");
+            }
+            Console.WriteLine("PASS "+frames+" animated samples, visible, clear of eye centre and edges");
+        }
+        [STAThread]static void Main(string[] args)
+        {
+            try{new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};if(args.Contains("demo"))Demo(args.Contains("live-notice"));if(args.Contains("flow"))Walkthrough();if(args.Contains("art"))ReviewSprites();if(args.Contains("native"))NativeInput();if(args.Contains("logic"))Functional();if(args.Contains("ui")||args.Length==0)Panels();
+                if(args.Contains("collection"))Desk.Collection804();
+                if(args.Contains("fit"))ReviewFit(false);
+                if(args.Contains("grid"))ReviewFit(true);
+                if(args.Contains("skins"))VerifySkins();
+            }
+            catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}
+        }
+    }
+}
