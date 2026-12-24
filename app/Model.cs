@@ -39,10 +39,13 @@ namespace LaoWuCat
         public long Total,Today;
         public bool AutoCheck=true,NewsAlert=true,UnlockAlert=true;
         public string Day="",LastNotice="",LastRelease="";
+        public string Nickname="",LastRankSlot="";
+        public bool LanEnabled,RankPopups=true;
         public Dictionary<string,long> Days=new Dictionary<string,long>();
         public List<Outfit> Looks=new List<Outfit>();
         public List<string> NewItems=new List<string>{"lihua"};
         public string AnnouncedNotice="",AnnouncedRelease="";
+        public long NextUpdateReminderUtc;
         public Dictionary<string,int> Inventory=new Dictionary<string,int>{{"orange",1},{"blue",1},{"lihua",1}};
         public List<string> Recent=new List<string>();
         public int Draws,Pity;
@@ -55,7 +58,7 @@ namespace LaoWuCat
         }
         public const int TicketCost=1000,StartingTickets=3;
         const int PreviousTicketCost=100;
-        const long MaxTotal=999999999999L;
+        internal const long MaxTotal=999999999999L;
         // Before 8.0.2 the file stored Total and Draws, but no ticket balance.
         // A missing credit marks a legacy file. A fresh profile serializes zero.
         long? ticketCredit;
@@ -107,6 +110,9 @@ namespace LaoWuCat
         }
         public void Validate()
         {
+            Nickname=Leaderboard.CleanName(Nickname);
+            if(Nickname.Length==0)LanEnabled=false;
+            LastRankSlot=Leaderboard.CleanSlot(LastRankSlot);
             DuelWins=Math.Max(0,DuelWins);DuelLosses=Math.Max(0,DuelLosses);
             Size=Math.Max(72,Math.Min(480,Size));Love=Math.Max(0,Math.Min(100,Love));Gifts &=15;Gift=Math.Max(0,Math.Min(35,Gift));
             Total=Math.Max(0,Math.Min(MaxTotal,Total));Today=Math.Max(0,Math.Min(Total,Today));

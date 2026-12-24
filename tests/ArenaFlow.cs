@@ -25,7 +25,7 @@ namespace LaoWuCat
         {
             var h=new Host(dir);
             var s=h.S;var panel=h.Panel;
-            s.Hidden=visiting;s.AutoCheck=false;s.NewItems.Clear();
+            s.Hidden=visiting;s.AutoCheck=false;s.Nickname=visiting?"山竹":"桂圆";s.NewItems.Clear();
             s.Skin=visiting?"sun":"leopard";s.Neck=visiting?"n0":"n8";s.Hat=visiting?"h1":"h0";
             s.Effect=visiting?"e3":"e4";s.Prop=visiting?"p3":"p7";
             foreach(var item in Catalog.Cats.Take(visiting?14:27))s.Inventory[item.Id]=2;
@@ -46,7 +46,7 @@ namespace LaoWuCat
             var b=ArenaSeat(Path.Combine(dir,"away"),true);
             var p=a.Panel;var q=b.Panel;
             try{
-                Click(p,"对战");p.DeskTestShot("arena-lobby");
+                Click(p,"对战");Click(p,"我的战力");p.DeskTestShot("arena-lobby");
                 Check(TextOn(p,"我的战力")&&TextOn(p,"再敲 736 次 +1"),"power lobby and next threshold");
                 a.OnKey();Check(TextOn(p,"再敲 735 次 +1"),"dynamic growth within lobby");
                 Click(p,"玩法说明");p.DeskTestShot("arena-help");Click(p,"知道了");

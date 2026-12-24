@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace LaoWuCat
 {
-    // Local snapshot. Only Total needs to cross the network for matching.
+    // Snapshot for a match. Leaderboard totals are separate from combat stats.
     internal sealed class BattlePower
     {
         internal readonly int Total,Collection,Typing,Skins;
@@ -26,7 +26,7 @@ namespace LaoWuCat
         internal const int TypingCap=5*BonusCap*BonusCap;
 
         // Stable point values keep an existing collection's score intact when
-        // the catalogue grows. The 39 non-starters in 8.1.1 add up to 450.
+        // the catalogue grows. The 39 non-starters in 8.2.0 add up to 450.
         static readonly int[] SkinPoints={7,8,11,14,17};
         internal static int CollectionPoints(int rank)
         {

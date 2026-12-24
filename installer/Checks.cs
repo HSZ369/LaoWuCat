@@ -103,8 +103,8 @@ internal static class PackageChecks
             Check(startup.Visibility == Visibility.Visible && startup.TranslatePoint(new Point(startup.ActualWidth, 0), links).X <= links.ActualWidth + 1 &&
                 startup.ActualWidth >= 98 && startup.ActualHeight > 20, "full startup option fits: " + label);
             Check(privacy.Visibility == Visibility.Visible && info.ActualHeight <= 22 && policy.ActualHeight <= 22 &&
-                info.Text.Contains("自动累计按键次数") && info.Text.Contains("仅在本机保存次数") &&
-                policy.Text.Contains("不保存按键内容") && policy.Text.Contains("不上传按键"), "two readable local-count notice lines: " + label);
+                info.Text.Contains("自动累计按键次数") && info.Text.Contains("不保存按键内容") &&
+                policy.Text.Contains("选择上线") && policy.Text.Contains("局域网共享敲键次数"), "local counter and LAN sharing disclosure: " + label);
             Check(privacy.TranslatePoint(new Point(0, privacy.ActualHeight), options).Y < 0 &&
                 links.TranslatePoint(new Point(0, links.ActualHeight), notice).Y <= 0, "options separated from privacy and errors: " + label);
         }

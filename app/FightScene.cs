@@ -71,7 +71,7 @@ namespace LaoWuCat
                     Box(card,0,3,276,66,"#34233936",20);
                     Box(card,0,0,276,66,PanelInk,20,"#65D7E8E3");
                     Chip(card,l?16:214,11,46,mine?"我方":practice?"陪练":"好友",accent,Night);
-                    var name=L(card,who.Name,l?72:68,10,15,White,true,136);
+                    var name=L(card,who.Name,l?70:93,10,who.Name.Length>8?13:15,White,true,113);
                     var power=L(card,"战力 "+who.Power,l?173:17,12,12.5,"#DFEEED",false,86);
                     if(!l)name.TextAlignment=TextAlignment.Right;else power.TextAlignment=TextAlignment.Right;
                     var line=A(card,C(242,15),17,40);

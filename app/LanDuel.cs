@@ -16,10 +16,11 @@ namespace LaoWuCat
     {
         internal readonly Outfit Look;
         internal readonly int Power;
-        internal string Name {get{return Catalog.NameOf(Look.Skin);}}
+        internal string Alias;
+        internal string Name {get{return string.IsNullOrEmpty(Alias)?Catalog.NameOf(Look.Skin):Alias;}}
         internal DuelPlayer(PetState owner)
         {
-            Look=owner.Copy();
+            Look=owner.Copy();Alias=Leaderboard.CleanName(owner.Nickname);
             Look.ValidateOutfit(owner);
             Power=BattleRules.Power(owner).Total;
         }
@@ -69,6 +70,9 @@ namespace LaoWuCat
         string pledge,secret,fingerprint;
         internal readonly bool Hosting;
         internal readonly DuelPlayer Me;
+        readonly string opponent;
+        internal bool DirectInvite {get{return !String.IsNullOrEmpty(opponent);}}
+        internal string OpponentName {get{return opponent;}}
         internal DuelPlayer Other {get;private set;}
         internal DuelPhase Phase {get;private set;}
         internal int Match {get;private set;}
@@ -78,7 +82,7 @@ namespace LaoWuCat
         internal bool IsPractice {get{return link==null;}}
         internal string Notice {get;private set;}
         internal int Seconds {get;private set;}
-        internal string Code {get{return Hosting&&Phase==DuelPhase.Waiting?link.Code:"";}}
+        internal string Code {get{return Hosting&&!DirectInvite&&Phase==DuelPhase.Waiting?link.Code:"";}}
         internal AutoFight Fight {get;private set;}
         internal bool Won {get{return Fight!=null&&Fight.LeftWon==Hosting;}}
 #if TEST
@@ -96,9 +100,10 @@ namespace LaoWuCat
         internal event Action<bool> Completed;
 
         internal static LanDuel Practice(Dispatcher ui,PetState data){return new LanDuel(ui,null,true,data);}
-        internal LanDuel(Dispatcher ui,LanLink transport,bool hosting,PetState data)
+        internal LanDuel(Dispatcher ui,LanLink transport,bool hosting,PetState data,string friendName=null)
         {
             dispatcher=ui;link=transport;Hosting=hosting;
+            opponent=Leaderboard.CleanName(friendName);
             Me=new DuelPlayer(data);Notice="";
             timer=new DispatcherTimer(DispatcherPriority.Background,ui);
             timer.Interval=TimeSpan.FromMilliseconds(60);timer.Tick+=Tick;
@@ -108,7 +113,7 @@ namespace LaoWuCat
                 link.Closed+=Lost;
             }
             bool waiting=hosting&&!IsPractice;
-            SetPhase(waiting?DuelPhase.Waiting:DuelPhase.Connecting,waiting?180:18);
+            SetPhase(waiting?DuelPhase.Waiting:DuelPhase.Connecting,waiting&&!DirectInvite?180:18);
         }
         internal void Start()
         {
@@ -142,7 +147,7 @@ namespace LaoWuCat
         {
             if(disposed)return true;
             if(IsPractice||clock.ElapsedMilliseconds<(duration+(Phase==DuelPhase.Fighting?15:0))*1000L)return false;
-            End(Phase==DuelPhase.Waiting?"邀请码已过期，请重新创建房间。":
+            End(Phase==DuelPhase.Waiting?(DirectInvite?"好友未能连接，请重新邀请。":"邀请码已过期，请重新创建房间。"):
                 Phase==DuelPhase.Connecting?"连接超时，请确认两台电脑在同一网段，房间仍然开放。":
                 Phase==DuelPhase.Finished?"房间已到期，本局战绩已保存。":"等待对方播放超时，本局不计战绩。");
             return true;
@@ -240,6 +245,9 @@ namespace LaoWuCat
             if(Other==null){
                 if(f.Length>=2&&f[0]=="P"&&f[1]!="2"){End("联机版本不同，请双方升级到同一版本后重新开房。");return;}
                 if(Phase!=DuelPhase.Connecting||(Other=DuelPlayer.Parse(f))==null){Invalid();return;}
+                // The name is the one shown on the accepted invite. Keeping it
+                // local preserves the 8.1.1 manual-room wire format and seed.
+                Other.Alias=opponent;
                 BeginMatch();return;
             }
             if(Phase==DuelPhase.Finished&&!PeerReady&&message=="R|"+Next()){

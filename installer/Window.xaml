@@ -156,9 +156,9 @@
                       StrokeThickness="1.65" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                       Data="M10 1 Q14 4 19 4 V10 Q19 18 10 22 Q1 18 1 10 V4 Q6 4 10 1Z M6 11 L9 14 L14 8"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                  <TextBlock Name="CountInfo" Text="桌宠运行时自动累计按键次数，仅在本机保存次数。"
+                  <TextBlock Name="CountInfo" Text="运行时自动累计按键次数，不保存按键内容。"
                              TextWrapping="Wrap" FontSize="13" Foreground="#234E42"/>
-                  <TextBlock Name="PrivacyInfo" Text="不保存按键内容，不上传按键数据。"
+                  <TextBlock Name="PrivacyInfo" Text="选择上线后，在局域网共享敲键次数。"
                              Margin="0,2,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#234E42"/>
                 </StackPanel>
               </Grid>

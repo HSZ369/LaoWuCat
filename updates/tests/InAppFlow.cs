@@ -54,7 +54,7 @@ namespace LaoWuCat
         const string SourceVersion="8.0.2",TargetVersion="8.0.3";
         static readonly bool WithStarter=false;
 #else
-        const string SourceVersion="8.1.0",TargetVersion="8.1.1";
+        const string SourceVersion="8.1.1",TargetVersion="8.2.0";
         static readonly bool WithStarter=true;
 #endif
         static void SeedLegacy(PetState state)
@@ -190,7 +190,18 @@ namespace LaoWuCat
                 panel.ShowInTaskbar=false;panel.ShowActivated=false;panel.Opacity=0;
                 app.Startup+=async delegate{
                     try{
-                        panel.Navigate(4,1);panel.Show();panel.UpdateLayout();
+                        // Detect the actual signed release while hidden. Follow the same
+                        // notification button that a user clicks, with no Web browser.
+                        host.S.AutoCheck=host.S.NewsAlert=true;
+                        panel.CheckNews(false);
+                        for(int i=0;i<160&&!panel.TestPopups.HasRelease;i++)await Task.Delay(30);
+                        Must(!panel.IsVisible&&panel.TestPopups.HasRelease&&downloads==0,
+                            "signed version popup while hidden, no automatic download");
+                        var popup=panel.TestPopups.VisiblePopup;
+                        Must(Checks.Elements<TextBlock>(popup).Any(t=>t.Text.Contains(TargetVersion)),"target version on popup");
+                        Checks.Click(popup,"立即更新");
+                        Must(panel.IsVisible&&!panel.TestPopups.HasRelease,"popup opens in-app progress");
+                        panel.UpdateLayout();
                         Func<string,Button> find=prefix=>Checks.Elements<Button>(panel).FirstOrDefault(
                             b=>(AutomationProperties.GetName(b)??"").StartsWith(prefix)&&b.IsEnabled);
                         Action<string> click=prefix=>{
@@ -200,7 +211,6 @@ namespace LaoWuCat
                             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         };
                         panel.DeskTestShot("update-ready");
-                        click("立即更新");
                         for(int i=0;i<80 && downloads==0;i++)await Task.Delay(30);
                         Must(downloads==1,"in-window download request");
                         click("取消下载");

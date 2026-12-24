@@ -32,7 +32,7 @@ namespace LaoWuCat
         {
             L(body,"桌宠设置",1,6,20,Ink,true);
             B(body,254,1,149,38,"版本与公告  ›",()=>Navigate(4,1),Mint,Ink,13,13);
-            var list=Scroll(body,52,455,955);
+            var list=Scroll(body,52,455,1030);
             Box(list,0,0,396,156,White,17);
             L(list,"桌宠大小",15,13,14,Ink,true);
             var caption=L(list,s.Size+" px",103,14,13,Green,true);
@@ -58,14 +58,16 @@ namespace LaoWuCat
             Setting(list,605,"获得礼物和抽奖券时提醒",s.UnlockAlert,()=>s.UnlockAlert=!s.UnlockAlert);
             Setting(list,660,"自动检查更新",s.AutoCheck,delegate{
                 s.AutoCheck=!s.AutoCheck;
+                if(!s.AutoCheck)popups.HideRelease();
                 if(s.AutoCheck&&UpdateClient.IsConfigured)CheckNews(false);
             },UpdateClient.IsConfigured?"启动时检查，运行期间每 "+Host.CheckMinutes+" 分钟检查一次":"配置作者订阅后可自动接收新消息");
-            Setting(list,733,"公告和版本通知",s.NewsAlert,()=>s.NewsAlert=!s.NewsAlert);
-            B(list,0,794,193,45,"找回猫咪",delegate{host.Home();Toast("猫咪已回到屏幕右下方");},Mint,Ink);
-            B(list,202,794,194,45,"退出桌宠",host.Quit,"#FDE8E0",Alert);
-            Paragraph(list,"隐藏小窗后，单击系统托盘图标或双击猫咪即可重新打开。存档保留在本机，卸载和覆盖更新都会保留。",6,855,380,12);
-            L(list,"次数仅存在本机，不保存按键名称或输入文字。",6,898,12,Sub);
-            L(list,"老吴的猫  v"+UpdateClient.CurrentVersion,4,926,11,Sub,false,390,true);
+            Setting(list,733,"公告和版本通知",s.NewsAlert,delegate{s.NewsAlert=!s.NewsAlert;if(!s.NewsAlert)popups.HideRelease();});
+            Setting(list,788,"局域网榜单提醒",s.RankPopups,ToggleRankReminders,"上线后每天 09:30、12:00、18:25 弹出敲键榜");
+            B(list,0,867,193,45,"找回猫咪",delegate{host.Home();Toast("猫咪已回到屏幕右下方");},Mint,Ink);
+            B(list,202,867,194,45,"退出桌宠",host.Quit,"#FDE8E0",Alert);
+            Paragraph(list,"隐藏小窗后，单击系统托盘图标或双击猫咪即可重新打开。存档保留在本机，卸载和覆盖更新都会保留。",6,928,380,12);
+            L(list,"不保存按键内容。局域网上线时会共享日、周和累计次数。",6,971,12,Sub);
+            L(list,"老吴的猫  v"+UpdateClient.CurrentVersion,4,999,11,Sub,false,390,true);
         }
 
         UpdateInfo news;
@@ -87,10 +89,12 @@ namespace LaoWuCat
         bool Unread {get{return news!=null&&((news.HasNotice&&s.LastNotice!=news.NoticeId)||(news.HasUpdate&&s.LastRelease!=news.ReleaseId));}}
         void MarkRead()
         {
+            popups.HideRelease();
             if(news==null)return;
+            if(news.HasUpdate&&s.AnnouncedRelease!=news.ReleaseId)s.NextUpdateReminderUtc=DateTime.UtcNow.AddDays(1).Ticks;
             s.LastNotice=s.AnnouncedNotice=news.NoticeId;s.LastRelease=s.AnnouncedRelease=news.ReleaseId;host.Save();
         }
-        bool SeeingNews {get{return page==4&&sub==1&&!s.Mini&&IsVisible;}}
+        bool SeeingNews {get{return page==4&&sub==1&&!s.Mini&&IsVisible&&WindowState!=WindowState.Minimized;}}
         void NewsPage()
         {
             IconButton(body,0,0,38,"back","返回设置",()=>Navigate(4),White);
@@ -195,29 +199,34 @@ namespace LaoWuCat
             try{UpdateClient.ImportSource(pick.FileName);RefreshFeed();}catch(Exception ex){netMessage=ex.Message;Build();}
         }
         void RefreshFeed(){
+            popups.HideRelease();checkedSubscription=false;
             news=UpdateClient.ReadCached();updateMessage="";updateFailed=false;netMessage="";Build();
             if(UpdateClient.IsConfigured)CheckNews(true);
         }
         public async void CheckNews(bool manual)
         {
-            if(checking||Updating||choosingUpdate||!UpdateClient.IsConfigured||stop.IsCancellationRequested)return;
+            if(checking||Updating||choosingUpdate||!UpdateClient.IsConfigured||stop.IsCancellationRequested||(!manual&&popups.HasRelease))return;
             checking=true;netMessage="正在检查…";if(SeeingNews)Build(true);
             try{
                 var next=await UpdateClient.CheckAsync(stop.Token);
                 if(stop.IsCancellationRequested)return;
-                if(news==null||news.ReleaseId!=next.ReleaseId){updateMessage="";updateFailed=false;}
-                news=next;
+                if(news==null||news.ReleaseId!=next.ReleaseId){popups.HideRelease();updateMessage="";updateFailed=false;}
+                news=next;checkedSubscription=true;
                 netMessage=DateTime.Now.ToString("HH:mm")+(news.HasUpdate?"  有新版本可用":"  当前已是最新版本");
                 if(SeeingNews)MarkRead();
-                else if(Unread&&s.NewsAlert&&((news.HasNotice&&s.AnnouncedNotice!=news.NoticeId)||(news.HasUpdate&&s.AnnouncedRelease!=news.ReleaseId))){
-                    host.Alert(news.HasUpdate?"老吴的猫  ·  发现 v"+news.Version:news.NoticeTitle,news.HasUpdate?news.Notes:news.NoticeBody);
+                else if(!news.HasUpdate&&s.NewsAlert&&news.HasNotice&&s.AnnouncedNotice!=news.NoticeId){
+                    host.Alert(news.NoticeTitle,news.NoticeBody);
                     if(!s.Hidden)host.Pet.Say("收到新消息，打开小窗看看吧");
-                    s.AnnouncedNotice=news.NoticeId;s.AnnouncedRelease=news.ReleaseId;host.Save();
+                    s.AnnouncedNotice=news.NoticeId;host.Save();
                 }
             }catch(OperationCanceledException){netMessage="检查超时，稍后可以重试。";}
             catch(Exception ex){netMessage="检查未完成。"+UpdateClient.DescribeFailure(ex);
                 if(news==null||!news.HasUpdate)netMessage+=" 若一直无法联网，也可以使用作者提供的新版安装包覆盖升级，保留本机存档。";}
-            finally{checking=false;if(!host.Closed&&SeeingNews)Build(true);else if(!host.Closed&&Unread&&IsVisible)FromPet();}
+            finally{
+                checking=false;
+                if(!host.Closed&&SeeingNews)Build(true);else if(!host.Closed&&Unread&&IsVisible)FromPet();
+                RemindUpdate(DateTime.UtcNow);
+            }
         }
         void CancelDownload()
         {
@@ -229,6 +238,7 @@ namespace LaoWuCat
         bool MayUpdate()
         {
             if(news==null||!news.HasUpdate||Updating||checking||choosingUpdate||host.Closed||stop.IsCancellationRequested)return false;
+            if(HasInvitation){Toast("请先处理对战邀请，再更新桌宠。");return false;}
             if(ArenaLive){Toast("房间仍在使用，请先到「对战」离开房间再更新。");return false;}
             return true;
         }
@@ -252,6 +262,7 @@ namespace LaoWuCat
         async void RunUpdate(string selected)
         {
             if(!MayUpdate())return;
+            popups.HideRelease();
             localTransfer=selected!=null;
             bool retry=updateFailed&&!localTransfer;
             // Cancel just this transfer. Cancelling must leave future checks and

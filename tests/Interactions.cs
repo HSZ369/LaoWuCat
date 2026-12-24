@@ -39,6 +39,9 @@ namespace LaoWuCat
                 h.Pet.Opacity=0;
                 h.Start(false);Pump(140);
                 Check(p.IsVisible&&h.Pet.IsVisible&&h.Counter.Active,"automatic counting on first open");
+                var nick=Elements<TextBox>(p).Single(t=>AutomationProperties.GetName(t)=="玩家昵称");
+                nick.Text="小汤圆";Click(p,"仅保存昵称");
+                Check(!s.LanEnabled&&s.Nickname=="小汤圆","offline naming and no automatic sharing");
                 Check(Elements<TextBlock>(p).Any(t=>t.Text==Desk.CountNotice),"visible count notice");
                 Click(p,"打字记录  ›");
                 Check(Elements<TextBlock>(p).Any(t=>t.Text=="近 7 天"),"journal from homepage");

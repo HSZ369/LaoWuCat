@@ -82,6 +82,7 @@ namespace LaoWuCat
             Pet.OpenSkinGallery+=OpenSkinGallery;
             Pet.OpenGames+=delegate(int g){Open(2,g);};
             Pet.OpenArena+=delegate{Open(5,0);};
+            Pet.OpenRanks+=delegate{Panel.OpenRanks(0);};
             Pet.OpenPractice+=Panel.StartPractice;
             Pet.Changed+=delegate{dirty=true;Panel.FromPet();};
             Pet.Quit+=Quit;
@@ -96,12 +97,15 @@ namespace LaoWuCat
             catch(Exception){CounterUnavailable=true;Counter.Dispose();}
             RefreshTray();
             if(!S.Hidden)Pet.Show();
+            Panel.StartSocial();
             if(!startup) ShowPanel();
             long shown=S.Today;
             pulse.Interval=TimeSpan.FromMilliseconds(1000);
             pulse.Tick+=delegate{
                 ticks++;
                 if(S.RollDay(DateTime.Today)){dirty=true;Pet.RefreshPet();Panel.FromPet();}
+                Panel.SocialPulse(DateTime.Now);
+                Panel.RemindUpdate(DateTime.UtcNow);
                 if(ticks%5==0&&dirty) Save();
                 if(shown!=S.Today){shown=S.Today;RefreshTray();}
             };
@@ -147,6 +151,7 @@ namespace LaoWuCat
                 case "closet":Open(1,1);break;
                 case "practice":Panel.StartPractice();break;
                 case "duel":Open(5,0);break;
+                case "rank":Panel.OpenRanks(0);break;
                 case "draw":Open(2,0);break;
                 case "furnace":Open(2,1);break;
                 case "album":Open(3,0);break;
@@ -216,7 +221,7 @@ namespace LaoWuCat
         {
             if(closed)return;closed=true;
             pulse.Stop();network.Stop();Counter.Dispose();
-            Panel.CloseArena();Panel.StopChecks();
+            Panel.StopSocial();Panel.CloseArena();Panel.StopChecks();
             Save();Pet.Close();Panel.Close();
             if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
             if(ico!=null)ico.Dispose();

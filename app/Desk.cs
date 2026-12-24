@@ -78,6 +78,7 @@ namespace LaoWuCat
             if(!IsVisible){if(page==4&&sub==1&&!s.Mini)MarkRead();Build();Show();}else if(s.Mini){Mini();}
             if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
             if(ShowActivated){Activate();Focus();}
+            PromptNickname();
         }
         void Conceal(){Hide();host.Save();}
         public void Navigate(int p,int tab=0)
@@ -89,7 +90,7 @@ namespace LaoWuCat
             if(page==4&&tab==1)MarkRead();
             Build();
         }
-        void Mini(){s.Mini=!s.Mini;Build();host.Save();}
+        void Mini(){s.Mini=!s.Mini;Build();host.Save();PromptNickname();}
         internal void Build(bool restore=false)
         {
             if(drawing)return;

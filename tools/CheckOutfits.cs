@@ -122,7 +122,7 @@ static class CheckOutfits
     {
         var previous=OpenPackage(Path.GetFullPath(oldPath),oldHash);
         var old=Index(previous);var current=Index(app);
-        bool duel=app.GetName().Version.ToString(3)=="8.1.0"||app.GetName().Version.ToString(3)=="8.1.1";
+        bool duel=app.GetName().Version.ToString(3)=="8.1.0"||app.GetName().Version.ToString(3)=="8.1.1"||app.GetName().Version.ToString(3)=="8.2.0";
         bool skins=app.GetName().Version.ToString(3)=="8.0.6";
         int expectedOld=duel?378:skins?366:246,retainedCount=duel?342:skins?330:210,expectedNew=duel?0:skins?12:120;
         if(old.Count!=expectedOld||current.Count!=expectedOld+expectedNew)throw new Exception("Unexpected catalog length");
@@ -192,8 +192,8 @@ static class CheckOutfits
             var sizes=items.Cast<object>().GroupBy(i=>(int)group.GetValue(i)).OrderBy(g=>g.Key).Select(g=>g.Count()).ToArray();
             Console.WriteLine("Client "+app.GetName().Version+" catalog "+string.Join("/",sizes));
             var version=app.GetName().Version.ToString(3);
-            if(version!="8.0.3"&&version!="8.0.4"&&version!="8.0.5"&&version!="8.0.6"&&version!="8.1.0"&&version!="8.1.1")throw new Exception("Unexpected release "+version);
-            var expected=version=="8.0.3"?new[]{30,46,40,34,60}:new[]{version=="8.0.6"||version=="8.1.0"||version=="8.1.1"?42:30,76,70,64,90};
+            if(version!="8.0.3"&&version!="8.0.4"&&version!="8.0.5"&&version!="8.0.6"&&version!="8.1.0"&&version!="8.1.1"&&version!="8.2.0")throw new Exception("Unexpected release "+version);
+            var expected=version=="8.0.3"?new[]{30,46,40,34,60}:new[]{version=="8.0.6"||version=="8.1.0"||version=="8.1.1"||version=="8.2.0"?42:30,76,70,64,90};
             if(!sizes.SequenceEqual(expected))throw new Exception("Release catalog mismatch");
             visual=app.GetType("LaoWuCat.CatVisual",true);
             pose=visual.GetMethod("Pose");

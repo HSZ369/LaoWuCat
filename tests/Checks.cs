@@ -87,6 +87,13 @@ namespace LaoWuCat
                 if(args.Contains("transport"))LanTransportTests();
                 if(args.Contains("duel"))DuelTests();
                 if(args.Contains("arena"))ArenaFlow();
+                if(args.Contains("leaderboard"))LeaderboardTests();
+                if(args.Contains("popups"))PopupTests();
+                if(args.Contains("presence"))PresenceTests();
+                if(args.Contains("social"))SocialFlow();
+                if(args.Contains("release-ui"))ReleaseWindowTests();
+                if(args.Contains("release-card"))CaptureRelease(args[1]);
+                if(args.Contains("social-seat"))LiveSeat(args);
                 if(args.Contains("motion"))MotionTests();
                 if(args.Contains("frames")||args.Contains("film"))FightFrames(args.Contains("film"));
                 if(args.Contains("offline"))OfflineChecks(args[Array.IndexOf(args,"offline")+1]);

@@ -13,7 +13,7 @@ using System.Threading;
 namespace LaoWuCat
 {
     // One invitation, one private IPv4 interface, one authenticated peer.
-    // No discovery, address probes, usernames, keyboard data or profile access.
+    // LAN presence is a separate, opt-in service. This link carries only match data.
     // HMAC authenticates messages. The game data itself is not encrypted.
     internal sealed class LanLink : IDisposable
     {
@@ -35,6 +35,7 @@ namespace LaoWuCat
         readonly Stopwatch clock=new Stopwatch();
         readonly Route route;
         readonly IPEndPoint endpoint;
+        IPAddress invitedPeer;
         readonly byte[] key;
         readonly bool hosting;
         Socket listener,peer;
@@ -42,10 +43,19 @@ namespace LaoWuCat
         bool started,ready;
         int roomMs=180000,handshakeMs=4000,idleMs=180000,beatMs=5000,deadMs=18000;
 
-        sealed class Route
+        internal sealed class Route
         {
             internal IPAddress Address;
             internal uint Mask;
+            internal int Index;
+            internal IPAddress Broadcast
+            {
+                get{
+                    var network=Number(Address)&Mask;
+                    var last=network|~Mask;
+                    return Private(IPv4(network))&&Private(IPv4(last))?IPv4(last):null;
+                }
+            }
             internal bool HasGateway;
             internal HashSet<IPAddress> Local;
 #if TEST
@@ -74,6 +84,7 @@ namespace LaoWuCat
             var b=address.GetAddressBytes();
             return ((uint)b[0]<<24)|((uint)b[1]<<16)|((uint)b[2]<<8)|b[3];
         }
+        static IPAddress IPv4(uint n){return new IPAddress(new byte[]{(byte)(n>>24),(byte)(n>>16),(byte)(n>>8),(byte)n});}
         static bool IsHost(IPAddress address,uint mask)
         {
             uint hosts=~mask;
@@ -99,7 +110,7 @@ namespace LaoWuCat
                         if(!lan||ip.IPv4Mask==null)continue;
                         uint mask=Number(ip.IPv4Mask);
                         if(!IsHost(a,mask))continue;
-                        list.Add(new Route{Address=a,Mask=mask,Local=local,
+                        list.Add(new Route{Address=a,Mask=mask,Local=local,Index=props.GetIPv4Properties().Index,
                             HasGateway=props.GatewayAddresses.Any(g=>g.Address.AddressFamily==AddressFamily.InterNetwork)});
                     }
                 }
@@ -109,6 +120,26 @@ namespace LaoWuCat
         internal static string[] Addresses()
         {
             return Routes(new HashSet<IPAddress>()).Select(r=>r.Address.ToString()).Distinct().ToArray();
+        }
+        internal static Route PresenceRoute()
+        {
+            return Routes(new HashSet<IPAddress>()).FirstOrDefault(r=>r.Broadcast!=null);
+        }
+        // Only an explicitly accepted invitation can enter this path. Pin
+        // the TCP peer to the exact address verified by the UDP exchange.
+        internal static LanLink PairedHost(Route local,IPAddress remote)
+        {
+            if(!local.Allows(remote))throw new InvalidOperationException(BadRoute);
+            var room=CreateHost(local);
+            room.invitedPeer=remote;room.roomMs=15000;
+            return room;
+        }
+        internal static LanLink PairedJoin(Route local,IPAddress remote,string code)
+        {
+            var invitation=Parse(code);
+            if(!local.Allows(remote)||!remote.Equals(invitation.Address)||invitation.Encode()!=code)
+                throw new InvalidOperationException(BadRoute);
+            return new LanLink(local,invitation,null);
         }
         internal static LanLink Host(string address)
         {
@@ -293,7 +324,8 @@ namespace LaoWuCat
                 bool valid=false;
                 try{
                     Attach(socket);
-                    if(!route.Allows(((IPEndPoint)socket.RemoteEndPoint).Address))continue;
+                    var address=((IPEndPoint)socket.RemoteEndPoint).Address;
+                    if(!route.Allows(address)||(invitedPeer!=null&&!invitedPeer.Equals(address)))continue;
                     byte[] challenge=Handshake(socket,Math.Min(roomMs,clock.ElapsedMilliseconds+handshakeMs));
                     lock(gate){
                         if(stopped)return null;
@@ -421,7 +453,7 @@ namespace LaoWuCat
         }
 
 #if TEST
-        static Route LocalRoute(){return new Route{Address=IPAddress.Loopback,LocalTest=true};}
+        internal static Route LocalRoute(){return new Route{Address=IPAddress.Loopback,Index=NetworkInterface.LoopbackInterfaceIndex,LocalTest=true};}
         internal static LanLink TestHost(){return CreateHost(LocalRoute());}
         internal static LanLink TestJoin(string code)
         {

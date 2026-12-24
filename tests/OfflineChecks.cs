@@ -42,7 +42,7 @@ namespace LaoWuCat
             File.WriteAllText(invalid,"This file is not an approved package.");
             var host=new Host(Path.Combine(root,"profile"));var panel=host.Panel;
             try{
-                panel.ShowActivated=false;panel.Opacity=0;panel.ShowInTaskbar=false;panel.LoopbackArena=true;
+                host.S.Nickname="晴天";panel.ShowActivated=false;panel.Opacity=0;panel.ShowInTaskbar=false;panel.LoopbackArena=true;
                 panel.Navigate(4,1);panel.Show();Pump(70);
                 Check(TextOn(panel,"从文件更新")&&TextOn(panel,"立即更新"),"online and local commands");
                 panel.DeskTestShot("import-ready");
