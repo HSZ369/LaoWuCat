@@ -96,6 +96,7 @@ namespace LaoWuCat
             // profile preferences, panel visibility and pet animation state.
             try{Counter.Start();}
             catch(Exception){CounterUnavailable=true;Counter.Dispose();}
+            Panel.QueueCompensation(Compensation832.Apply(Data,S));
             RefreshTray();
             if(!S.Hidden)Pet.Show();
             Panel.StartSocial();
@@ -106,6 +107,7 @@ namespace LaoWuCat
                 ticks++;
                 if(S.RollDay(DateTime.Today)){dirty=true;Pet.RefreshPet();Panel.FromPet();}
                 Panel.SocialPulse(DateTime.Now);
+                Panel.ShowCompensation();
                 Panel.RemindUpdate(DateTime.UtcNow);
                 if(ticks%5==0&&dirty) Save();
                 if(shown!=S.Today){shown=S.Today;RefreshTray();}

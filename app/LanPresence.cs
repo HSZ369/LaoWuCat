@@ -8,6 +8,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.Windows.Threading;
 
 namespace LaoWuCat
@@ -26,13 +27,23 @@ namespace LaoWuCat
         readonly Dictionary<string,Peer> peers=new Dictionary<string,Peer>();
         readonly Dictionary<string,Receipt> receipts=new Dictionary<string,Receipt>();
         readonly Dictionary<IPAddress,int> traffic=new Dictionary<IPAddress,int>();
-        readonly int localPort=Port,remotePort=Port;
+        // Keep the original on-wire endpoint when it is available. The
+        // alternates are outside the default Windows dynamic port range.
+        static readonly int[] Ports={Port,44821,44822};
+        readonly int[] bindPorts=Ports,discoveryPorts=Ports;
+        internal int BoundPort {get;private set;}
+        internal bool OnBackup {get{return BoundPort!=0&&BoundPort!=bindPorts[0];}}
+        internal string LocalEndpoint {get{return route==null||BoundPort==0?"":route.Address+"  ·  UDP "+BoundPort;}}
+        [DllImport("kernel32.dll",SetLastError=true)]
+        static extern bool SetHandleInformation(IntPtr handle,uint mask,uint flags);
         Socket socket;
         LanLink.Route route;
-        IPEndPoint broadcast;
+        IPEndPoint[] targets;
+        IPAddress broadcastAddress;
         LanPlayer me;
         Offer offer;
-        bool disposed,fault,dirty,polling;
+        bool disposed,dirty,polling;
+        int receiveError,missedAnnouncements;
         long checkAt,beatAt,seq,limitAt,reserved;
         int inviteMs=20000,offlineMs=12000,beatMs=3000,processed;
         long Now {get{return clock.ElapsedMilliseconds;}}
@@ -86,12 +97,23 @@ namespace LaoWuCat
             timer.Tick+=Poll;
         }
 #if TEST
-        readonly bool loopback;
+        readonly IPAddress testBind,testTarget;
+        internal int TestBoundPort {get{return BoundPort;}}
+        internal LanPresence(Dispatcher dispatcher,IPAddress testBind,IPAddress target,int[] discoveryPorts):this(dispatcher)
+        {
+            if(testBind==null||target==null||testBind.AddressFamily!=AddressFamily.InterNetwork||
+                target.AddressFamily!=AddressFamily.InterNetwork||!IPAddress.IsLoopback(testBind)||!IPAddress.IsLoopback(target)||
+                discoveryPorts==null||discoveryPorts.Length!=3||discoveryPorts.Distinct().Count()!=3||
+                discoveryPorts.Any(p=>p<1024||p>65535))throw new ArgumentException("本机测试地址或端口无效。");
+            this.testBind=testBind;this.testTarget=target;
+            bindPorts=this.discoveryPorts=discoveryPorts.ToArray();
+        }
         internal LanPresence(Dispatcher dispatcher,int localPort,int remotePort):this(dispatcher)
         {
             if(localPort<1024||localPort>65535||remotePort<1024||remotePort>65535||remotePort==localPort)
                 throw new ArgumentException("回环测试需使用两个不同的本机端口。");
-            loopback=true;this.localPort=localPort;this.remotePort=remotePort;
+            testBind=testTarget=IPAddress.Loopback;
+            bindPorts=new[]{localPort};discoveryPorts=new[]{remotePort};
         }
         internal void TestTimeouts(int invite,int away,int pulse){inviteMs=invite;offlineMs=away;beatMs=pulse;}
 #endif
@@ -130,40 +152,60 @@ namespace LaoWuCat
             if(me==null||me.Busy!=mine.Busy||me.Name!=mine.Name||me.Skin!=mine.Skin)beatAt=0;
             me=Copy(mine);me.Id=Id;
             if(me.Busy&&offer!=null)Drop("B","当前忙碌，已结束邀请。");
-            if(Now>=checkAt||fault)Refresh();
+            if(Now>=checkAt)Refresh();
             Poll(null,null);
+        }
+        void BindListener(IPAddress bind)
+        {
+            // Never share an occupied socket. Another process can retain a
+            // Windows port even after its owning desktop client has exited.
+            foreach(int port in bindPorts){
+                var candidate=new Socket(AddressFamily.InterNetwork,SocketType.Dgram,ProtocolType.Udp);
+                try{
+                    const uint Inherit=1;
+                    if(!SetHandleInformation(candidate.Handle,Inherit,0))throw new SocketException(Marshal.GetLastWin32Error());
+                    candidate.ExclusiveAddressUse=true;candidate.Blocking=false;candidate.Ttl=1;
+                    candidate.EnableBroadcast=!IPAddress.IsLoopback(bind);
+                    // ReceiveMessageFrom checks both destination and inbound
+                    // interface. Do not remove that check on alternate ports.
+                    candidate.SetSocketOption(SocketOptionLevel.IP,SocketOptionName.PacketInformation,true);
+                    try{candidate.Bind(new IPEndPoint(bind,port));}
+                    catch(SocketException ex){
+                        if(port!=bindPorts[bindPorts.Length-1]&&
+                            (ex.SocketErrorCode==SocketError.AddressAlreadyInUse||ex.SocketErrorCode==SocketError.AccessDenied))continue;
+                        throw;
+                    }
+                    socket=candidate;BoundPort=port;dirty=true;return;
+                }finally{if(socket!=candidate)candidate.Dispose();}
+            }
         }
         void Refresh()
         {
             checkAt=Now+3000;
+            string stage="读取局域网网卡";
             try{
                 LanLink.Route current;
 #if TEST
-                if(loopback)current=LanLink.LocalRoute();else
+                if(testBind!=null){
+                    current=LanLink.LocalRoute();current.Address=testBind;current.TestPeer=testTarget;
+                }else
 #endif
                 current=LanLink.PresenceRoute();
                 if(current==null){Shutdown();SetStatus("未找到可用的私有局域网，连接恢复后会自动重试。");return;}
-                if(!fault&&socket!=null&&current.Address.Equals(route.Address)&&current.Mask==route.Mask&&current.Index==route.Index){
+                if(socket!=null&&current.Address.Equals(route.Address)&&current.Mask==route.Mask&&current.Index==route.Index){
                     route=current;return;
                 }
                 Shutdown();route=current;
                 var bind=IPAddress.Any;
                 var target=route.Broadcast;
 #if TEST
-                if(loopback)bind=target=IPAddress.Loopback;
+                if(testBind!=null){bind=testBind;target=testTarget;}
 #endif
-                broadcast=new IPEndPoint(target,remotePort);
-                socket=new Socket(AddressFamily.InterNetwork,SocketType.Dgram,ProtocolType.Udp);
-                socket.ExclusiveAddressUse=true;socket.Blocking=false;socket.Ttl=1;
-                socket.EnableBroadcast=!IPAddress.IsLoopback(bind);
-                // A wildcard receiver is needed for a directed subnet broadcast.
-                // Check IP_PKTINFO for the destination AND incoming interface
-                // before parsing a packet. Never send to INADDR_BROADCAST.
-                socket.SetSocketOption(SocketOptionLevel.IP,SocketOptionName.PacketInformation,true);
-                socket.Bind(new IPEndPoint(bind,localPort));
-                // Winsock IP_UNICAST_IF takes a network-order interface index.
-                // Also ask recent Windows builds to discard other interfaces
-                // in the kernel. IP_PKTINFO remains mandatory on all builds.
+                broadcastAddress=target;
+                targets=discoveryPorts.Select(p=>new IPEndPoint(target,p)).ToArray();
+                stage="绑定发现端口";
+                BindListener(bind);
+                stage="设置局域网网卡";
                 const SocketOptionName Outbound=(SocketOptionName)31,AddInterface=(SocketOptionName)29,Filter=(SocketOptionName)28;
                 socket.SetSocketOption(SocketOptionLevel.IP,Outbound,IPAddress.HostToNetworkOrder(route.Index));
                 try{
@@ -171,46 +213,64 @@ namespace LaoWuCat
                     socket.SetSocketOption(SocketOptionLevel.IP,Filter,true);
                 }catch(SocketException){}
                 beatAt=0;timer.Start();SetStatus("");
-            }catch(SocketException){Unavailable();}
-            catch(NetworkInformationException){Unavailable();}
-            catch(NotSupportedException){Unavailable();}
-            catch(System.Security.SecurityException){Unavailable();}
+            }catch(SocketException ex){Unavailable(stage,ex.NativeErrorCode);}
+            catch(NetworkInformationException ex){Unavailable(stage,ex.ErrorCode);}
+            catch(NotSupportedException){Unavailable(stage,0);}
+            catch(System.Security.SecurityException){Unavailable(stage,5);}
         }
-        void Unavailable()
+        void Unavailable(string stage,int error)
         {
-            Shutdown();SetStatus("局域网发现暂时不可用，将自动重试。仍可尝试手工邀请码。");
+            Shutdown();
+            if(error==(int)SocketError.AddressAlreadyInUse)SetStatus("发现端口均被占用（10048），正在自动重试。");
+            else if(error==(int)SocketError.AccessDenied)SetStatus(stage+"受限（10013），正在自动重试。");
+            else SetStatus(stage+"失败"+(error!=0?"（"+error+"）":"")+"，正在自动重试。");
         }
         void Shutdown()
         {
-            timer.Stop();fault=false;
+            timer.Stop();receiveError=missedAnnouncements=BoundPort=0;
+            targets=null;broadcastAddress=null;
             if(offer!=null){if(offer.Link!=null)offer.Link.Dispose();offer=null;dirty=true;}
-            if(socket!=null){socket.Close();socket=null;route=null;dirty=true;}
+            if(socket!=null){socket.Close();socket=null;dirty=true;}
+            route=null;
             peers.Clear();receipts.Clear();traffic.Clear();ForgetChat(null);
         }
-        void Send(IPEndPoint endpoint,string message)
+        int Send(IPEndPoint endpoint,string message)
         {
-            if(socket==null||String.IsNullOrEmpty(message))return;
+            if(socket==null||String.IsNullOrEmpty(message))return 0;
             var bytes=Utf8.GetBytes(Protocol+message);
-            if(bytes.Length>MaxPacket)return;
-            try{socket.SendTo(bytes,endpoint);}
+            if(bytes.Length>MaxPacket)return (int)SocketError.MessageSize;
+            try{socket.SendTo(bytes,endpoint);return 0;}
             catch(SocketException ex){
-                if(ex.SocketErrorCode!=SocketError.WouldBlock&&ex.SocketErrorCode!=SocketError.ConnectionReset)fault=true;
+                // One inaccessible player must not disconnect every friend.
+                // Invitations and chat already have their own retry policies.
+                return ex.NativeErrorCode;
             }
         }
-        void Hello(IPEndPoint target)
+        int Hello(IPEndPoint target)
         {
-            // 8.2 and 8.3.0 discard unknown skins before recording the
-            // sequence. Give them the same card with a known fallback.
-            // The real skin wins on current clients in either arrival order.
             bool round=me.Skin=="round";
             seq+=round?2:1;
-            SendCard(target,seq,me.Skin);
+            int result=SendCard(target,seq,me.Skin);
             if(round)SendCard(target,seq-1,"orange");
+            return result;
         }
-        void SendCard(IPEndPoint target,long number,string skin)
+        int SendCard(IPEndPoint target,long number,string skin)
         {
-            Send(target,String.Format(Inv,"H|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}",Id,number,
+            return Send(target,String.Format(Inv,"H|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}",Id,number,
                 me.Name,skin,me.Day,me.Today,me.Week,me.Total,me.Power,me.Busy||Now<reserved?1:0));
+        }
+        bool Announce()
+        {
+            // Each player listens on exactly one port. Announce to the small
+            // fixed set, then address replies to the verified source endpoint.
+            int error=0;bool sent=false;
+            foreach(var target in targets){
+                int result=Hello(target);
+                if(result==0)sent=true;else error=result;
+            }
+            if(sent){missedAnnouncements=0;return true;}
+            if(++missedAnnouncements<3){beatAt=Now+800;return true;}
+            Unavailable("发送好友广播",error);return false;
         }
         void Poll(object sender,EventArgs args)
         {
@@ -218,7 +278,7 @@ namespace LaoWuCat
             polling=true;
             try{
                 if(socket==null)return;
-                if(Now>=beatAt){beatAt=Now+beatMs;Hello(broadcast);}
+                if(Now>=beatAt){beatAt=Now+beatMs;if(!Announce())return;}
                 if(Now>=limitAt){limitAt=Now+1000;traffic.Clear();processed=0;}
                 for(int i=0;i<24&&socket!=null&&processed<240;i++){
                     try{
@@ -227,11 +287,11 @@ namespace LaoWuCat
                     }catch(DecoderFallbackException){}
                     catch(SocketException ex){
                         if(ex.SocketErrorCode==SocketError.WouldBlock)break;
-                        if(ex.SocketErrorCode!=SocketError.MessageSize&&ex.SocketErrorCode!=SocketError.ConnectionReset){fault=true;break;}
+                        if(ex.SocketErrorCode!=SocketError.MessageSize&&ex.SocketErrorCode!=SocketError.ConnectionReset){receiveError=ex.NativeErrorCode;break;}
                     }
                 }
                 if(socket==null)return;
-                if(fault){Unavailable();return;}
+                if(receiveError!=0){Unavailable("接收局域网消息",receiveError);return;}
                 foreach(var p in peers.Values.Where(p=>Now-p.Heard>=offlineMs).ToArray())Remove(p);
                 foreach(var p in peers.Values)
                     if(p.RpsUntil!=0&&Now>=p.RpsUntil){p.RpsUntil=0;dirty=true;}
@@ -256,10 +316,10 @@ namespace LaoWuCat
             var flags=SocketFlags.None;
             int size=socket.ReceiveMessageFrom(buffer,0,buffer.Length,ref flags,ref endpoint,out info);
             var from=(IPEndPoint)endpoint;
-            if(size<32||size>LanChatCrypto.MaxWire||(flags&SocketFlags.Truncated)!=0||from.Port!=remotePort||
+            if(size<32||size>LanChatCrypto.MaxWire||(flags&SocketFlags.Truncated)!=0||Array.IndexOf(discoveryPorts,from.Port)<0||
                (route.Index!=0&&info.Interface!=route.Index)||!route.Allows(from.Address))return;
             bool direct=route.Address.Equals(info.Address);
-            if(!direct&&!broadcast.Address.Equals(info.Address))return;
+            if(!direct&&!broadcastAddress.Equals(info.Address))return;
             int count;traffic.TryGetValue(from.Address,out count);
             if(count>=20)return;
             traffic[from.Address]=count+1;
@@ -468,7 +528,7 @@ namespace LaoWuCat
             if(disposed)return;
             disposed=true;
             if(offer!=null)Drop("C",null);
-            if(socket!=null)Send(broadcast,"X|"+Id);
+            if(socket!=null)foreach(var target in targets)Send(target,"X|"+Id);
             Shutdown();StopChat();timer.Tick-=Poll;clock.Stop();
         }
     }

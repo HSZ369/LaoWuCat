@@ -55,7 +55,7 @@ namespace LaoWuCat
         }
         void ConnectLobby()
         {
-            if(presence!=null||host.Closed||!s.LanEnabled||string.IsNullOrEmpty(Leaderboard.CleanName(s.Nickname)))return;
+            if(PreparingRestart||presence!=null||host.Closed||!s.LanEnabled||string.IsNullOrEmpty(Leaderboard.CleanName(s.Nickname)))return;
 #if TEST
             if(TestLocalPort<=0||TestRemotePort<=0)return;
             presence=new LanPresence(Dispatcher,TestLocalPort,TestRemotePort);

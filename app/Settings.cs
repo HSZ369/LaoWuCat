@@ -76,6 +76,7 @@ namespace LaoWuCat
         enum UpdateStep { Idle, Downloading, Cancelling, Verifying, Restarting }
         UpdateStep updateStep;
         bool Updating {get{return updateStep!=UpdateStep.Idle;}}
+        bool PreparingRestart {get{return updateStep==UpdateStep.Verifying||updateStep==UpdateStep.Restarting;}}
         bool checking,localTransfer,choosingUpdate;
         string netMessage="";
         string updateMessage="";
@@ -240,9 +241,16 @@ namespace LaoWuCat
         bool MayUpdate()
         {
             if(news==null||!news.HasUpdate||Updating||checking||choosingUpdate||host.Closed||stop.IsCancellationRequested)return false;
-            if(HasInvitation){Toast("请先处理对战邀请，再更新桌宠。");return false;}
-            if(ArenaLive){Toast("房间仍在使用，请先到「对战」离开房间再更新。");return false;}
-            return true;
+            return GameAllowsUpdate();
+        }
+        bool GameAllowsUpdate()
+        {
+            string reason=HasInvitation?"请先处理对战邀请，再更新桌宠。":
+                ArenaLive?"房间仍在使用，请先到「对战」离开房间再更新。":null;
+            if(reason==null)return true;
+            if(Updating)updateMessage=reason;
+            Toast(reason);
+            return false;
         }
         void PickUpdate()
         {
@@ -307,10 +315,13 @@ namespace LaoWuCat
                     string downloaded=localTransfer?await UpdateClient.ImportUpdateAsync(news,selected,progress,request.Token):
                         await UpdateClient.DownloadWithStatusAsync(news,progress,request.Token,route);
                     request.Token.ThrowIfCancellationRequested();
-                    if(host.Closed||stop.IsCancellationRequested)return;
+                    if(host.Closed||stop.IsCancellationRequested||!GameAllowsUpdate())return;
+                    // PrepareAsync already starts the worker. Close discovery before
+                    // it can inherit the socket, leaving the user's opt-in intact.
                     updateStep=UpdateStep.Verifying;downloadPercent=100;
+                    if(presence!=null)DisconnectLobby();
                     if(SeeingNews)Build(true);
-                    using(var handoff=await LaoWuCat.InAppUpdate.PrepareAsync(news,downloaded,stop.Token)){
+                    using(var handoff=await LaoWuCat.InAppUpdate.PrepareAsync(news,downloaded,request.Token)){
                         Dispatcher.VerifyAccess();
                         if(host.Closed||stop.IsCancellationRequested)return;
                         updateStep=UpdateStep.Restarting;
@@ -320,7 +331,7 @@ namespace LaoWuCat
                             // making progress conditional on panel visibility.
                             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
                         }
-                        if(host.Closed||stop.IsCancellationRequested||request.IsCancellationRequested)return;
+                        if(host.Closed||stop.IsCancellationRequested||request.IsCancellationRequested||!GameAllowsUpdate())return;
                         if(!host.SaveForUpdate())throw new IOException("未能保存进度，已暂停更新。");
                         handoff.Commit();
                         host.Quit();
@@ -340,9 +351,15 @@ namespace LaoWuCat
                         }
                     }
                 }finally{
+                    bool resumeLobby=PreparingRestart;
                     transfer=null;localTransfer=false;updateStep=UpdateStep.Idle;
                     progressLabel=null;progressBar=null;
-                    if(!host.Closed&&!stop.IsCancellationRequested&&SeeingNews)Build(true);
+                    if(!host.Closed&&!stop.IsCancellationRequested){
+                        // Recheck the current preference in case the user signed
+                        // out while the worker was preparing the update.
+                        if(resumeLobby)ConnectLobby();
+                        if(SeeingNews)Build(true);
+                    }
                 }
             }
         }

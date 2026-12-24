@@ -46,6 +46,9 @@ namespace LaoWuCat
         public Dictionary<string,long> Days=new Dictionary<string,long>();
         public List<Outfit> Looks=new List<Outfit>();
         public List<string> NewItems=new List<string>{"lihua","round"};
+        // The receipt survives wardrobe badge dismissal and consumption of duplicates.
+        public string[] Compensation832Ids;
+        public bool Compensation832Seen;
         public string AnnouncedNotice="",AnnouncedRelease="";
         public long NextUpdateReminderUtc;
         public Dictionary<string,int> Inventory=new Dictionary<string,int>{{"orange",1},{"blue",1},{"lihua",1},{"round",1}};
@@ -288,6 +291,7 @@ namespace LaoWuCat
     internal class Profile
     {
         readonly string dir,file;
+        bool loadedBackup;
         public bool Failed;
         public string DirectoryPath {get{return dir;}}
         public Profile(string root)
@@ -296,12 +300,14 @@ namespace LaoWuCat
         }
         public PetState Load()
         {
+            loadedBackup=false;
             foreach(string candidate in new[]{file,file+".bak"}){
                 try{
                     if(!File.Exists(candidate))continue;
                     var data=new JavaScriptSerializer().Deserialize<PetState>(File.ReadAllText(candidate,Encoding.UTF8));
                     data.Validate();
                     data.PreserveOldTickets();
+                    loadedBackup=candidate!=file;
                     return data;
                 }catch(Exception){}
             }
@@ -325,8 +331,10 @@ namespace LaoWuCat
                 var json=new JavaScriptSerializer().Serialize(s);
                 string staging=file+".new";
                 File.WriteAllText(staging,json,new UTF8Encoding(false));
-                if(File.Exists(file)) File.Replace(staging,file,file+".bak",true); else File.Move(staging,file);
-                Failed=false;return true;
+                // The unread receipt may exist only in the recovery copy. Never
+                // rotate a corrupt main file over that copy on the first repair.
+                if(File.Exists(file)) File.Replace(staging,file,loadedBackup?null:file+".bak",true); else File.Move(staging,file);
+                loadedBackup=false;Failed=false;return true;
             }catch(Exception){Failed=true;return false;}
         }
     }

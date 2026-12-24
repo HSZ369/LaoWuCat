@@ -80,6 +80,7 @@ namespace LaoWuCat
             if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
             if(ShowActivated){Activate();Focus();}
             PromptNickname();
+            ShowCompensation();
             if(page==6&&sub==1&&!s.Mini&&!modal)ObserveChat();
         }
         void Conceal(){Hide();host.Save();}

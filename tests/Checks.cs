@@ -101,6 +101,8 @@ namespace LaoWuCat
                 if(args.Contains("release-ui"))ReleaseWindowTests();
                 if(args.Contains("release-card"))CaptureRelease(args[1]);
                 if(args.Contains("social-seat"))LiveSeat(args);
+                if(args.Contains("ports832"))PresencePortTests();
+                if(args.Contains("gifts832")){CompensationTests();RewardPanel832();}
                 if(args.Contains("motion"))MotionTests();
                 if(args.Contains("frames")||args.Contains("film"))FightFrames(args.Contains("film"));
                 if(args.Contains("offline"))OfflineChecks(args[Array.IndexOf(args,"offline")+1]);

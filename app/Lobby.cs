@@ -28,7 +28,7 @@ namespace LaoWuCat
             bool available=presence!=null&&ServiceError.Length==0;
             lobbyDot.Background=lobbyStatus.Foreground=Art.B(available?Green:Alert);
             lobbyStatus.Text=available?"已上线":"重连中";
-            lobbyStatus.ToolTip=available?"已开启同网段发现":ServiceError;
+            lobbyStatus.ToolTip=available?"同网段发现已开启  ·  "+presence.LocalEndpoint:ServiceError;
         }
         void ArenaLobby()
         {
@@ -117,12 +117,12 @@ namespace LaoWuCat
             bool pairing=p!=null&&p.IsPairing;
             string error=ServiceError;
             var key=String.Join(";",people.Select(v=>v.Id+"|"+v.Name+"|"+v.Skin+"|"+v.Power+"|"+v.Busy+"|"+PeerUnread(v.Id)+"|"+ReadyChat(v.Id)+"|"+(guess&&p!=null&&p.CanRps(v.Id))))
-                +":"+action+":"+reply+":"+pairing+":"+error+":"+(p!=null&&p.RpsInvitation);
+                +":"+action+":"+reply+":"+pairing+":"+error+":"+(p!=null&&p.RpsInvitation)+":"+(p==null?"":p.LocalEndpoint);
             if(friendKey==key)return;
             friendKey=key;
             friendCaption.Text="在线好友  ·  "+people.Length;
             friendHint.Text=outgoing!=null?(pairing?"正在连接…":p.RpsInvitation?"已邀请猜拳，等待同意":"已发出邀请，等待同意"):
-                incoming!=null?"收到邀请，请查看弹窗":p==null?"上线后可自动发现好友":guess?"双方使用 8.3.1 或更高版本":"同一网段  ·  可私聊、约战";
+                incoming!=null?"收到邀请，请查看弹窗":p==null?"上线后可自动发现好友":p.OnBackup?"备用端口  ·  双方需 8.3.2+":guess?"双方使用 8.3.1 或更高版本":"同一网段  ·  可私聊、约战";
             friendList.Children.Clear();friendList.Height=Math.Max(211,people.Length*73-8);
             if(people.Length==0){
                 EmptyFriends(p==null,error);return;
@@ -163,23 +163,28 @@ namespace LaoWuCat
             bool failed=!String.IsNullOrEmpty(error);
             L(c,offline?"和同事的猫来一场对战":failed?"暂时无法发现好友":"正在等小伙伴上线",0,93,16,Ink,true,396,true);
             string reason=offline?"取名上线后，可以互发消息、约战和查看敲键榜。":
-                failed?error:"双方在同一局域网上线后，好友会自动出现。";
+                failed?error:presence!=null&&presence.OnBackup?"已自动切换备用端口。请确认好友也升级到 8.3.2。":"双方在同一局域网上线后，好友会自动出现。";
             var msg=Paragraph(c,reason,14,121,368,12,failed?Alert:Sub);msg.TextAlignment=TextAlignment.Center;msg.MaxHeight=40;
             if(offline)B(c,109,158,178,37,string.IsNullOrEmpty(s.Nickname)?"取名并上线":"确认上线",EditNickname,Mint,Ink);
             else B(c,96,164,204,32,"看不到好友？",LanHelp,Soft,Green,11,12);
         }
         void LanHelp()
         {
-            var c=Dialog("怎样找到好友",353);
+            var c=Dialog("怎样找到好友",414);
+            bool backup=presence!=null&&presence.OnBackup;
+            string local=presence==null?"":presence.LocalEndpoint;
+            Box(c,20,54,352,46,Mint,12);
+            I(c,"info",32,69,17,Green);
+            L(c,local.Length==0?"正在连接局域网…":"本机  "+local,57,67,13,Ink,true,310);
             string[] titles={"两台电脑都要上线","检查是否在同一网段","还找不到？试试邀请码"};
-            string[] tips={"保存昵称并上线，几秒后就能看到对方。约战需 8.2.0 或以上，私聊需双方升级到 8.3.0。",
+            string[] tips={backup?"原端口被占用，已切换到备用端口。两台电脑都升级到 8.3.2 后即可互相发现。":"建议两台电脑都升级到 8.3.2。保存昵称并上线，几秒后就能看到对方。",
                 "使用允许设备互连的有线网络或 Wi-Fi。有些公司网络会隔离设备或限制广播。",
                 "一方创建房间，把一次性邀请码发给对方。对方点「加入房间」，连接后自动开打。"};
             for(int j=0;j<3;j++){
-                int y=58+78*j;Box(c,21,y+1,24,24,Mint,12);L(c,(j+1).ToString(),21,y+3,13,Green,true,24,true);
+                int y=117+78*j;Box(c,21,y+1,24,24,Mint,12);L(c,(j+1).ToString(),21,y+3,13,Green,true,24,true);
                 L(c,titles[j],56,y,14,Ink,true);Paragraph(c,tips[j],56,y+23,311,12);
             }
-            B(c,20,292,352,41,"知道了",Dismiss);
+            B(c,20,353,352,41,"知道了",Dismiss);
         }
 
         void BoardPage()

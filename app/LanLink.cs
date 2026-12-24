@@ -63,11 +63,12 @@ namespace LaoWuCat
             internal HashSet<IPAddress> Local;
 #if TEST
             internal bool LocalTest;
+            internal IPAddress TestPeer=IPAddress.Loopback;
 #endif
             internal bool Allows(IPAddress address)
             {
 #if TEST
-                if(LocalTest)return IPAddress.Loopback.Equals(address);
+                if(LocalTest)return TestPeer.Equals(address)&&IPAddress.IsLoopback(address);
 #endif
                 if(!Private(Address)||!IsHost(Address,Mask)||!Private(address)||!IsHost(address,Mask))return false;
                 if(Address.Equals(address)||(Local!=null&&Local.Contains(address)))return false;
