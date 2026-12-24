@@ -43,7 +43,7 @@ namespace LaoWuCat
                 L(c,cat.Name,0,273,26,Ink,true,306,true);
             }
             Box(page,36,1410,1272,53,"#E1EFE3",20);
-            L(page,"累计 1,000 次按键获 1 张抽奖券     ·     同款可累计     ·     3 份同等级重复皮肤可随机融合为高一档猫咪",36,1423,19,Ink,true,1272,true);
+            L(page,"累计 "+PetState.TicketCost+" 次按键获 1 张抽奖券     ·     同款可累计     ·     3 份同等级重复皮肤可随机融合为高一档猫咪",36,1423,19,Ink,true,1272,true);
             Checks.Capture(page,"work/collection806",w,h);
         }
     }

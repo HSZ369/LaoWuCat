@@ -91,6 +91,11 @@ namespace LaoWuCat
                 if(args.Contains("popups"))PopupTests();
                 if(args.Contains("presence"))PresenceTests();
                 if(args.Contains("social"))SocialFlow();
+                if(args.Contains("chat-transport"))ChatTransportTests();
+                if(args.Contains("chat-popup"))ChatPopupTests();
+                if(args.Contains("chat-flow"))ChatFlowTests();
+                if(args.Contains("chat-seat"))ChatSeat(args);
+                if(args.Contains("chat-details"))ChatDetails();
                 if(args.Contains("release-ui"))ReleaseWindowTests();
                 if(args.Contains("release-card"))CaptureRelease(args[1]);
                 if(args.Contains("social-seat"))LiveSeat(args);

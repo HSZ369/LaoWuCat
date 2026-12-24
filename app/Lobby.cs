@@ -110,13 +110,13 @@ namespace LaoWuCat
             string reply=incoming==null?"":incoming.Id;
             bool pairing=p!=null&&p.IsPairing;
             string error=ServiceError;
-            var key=String.Join(";",people.Select(v=>v.Id+"|"+v.Name+"|"+v.Skin+"|"+v.Power+"|"+v.Busy))
+            var key=String.Join(";",people.Select(v=>v.Id+"|"+v.Name+"|"+v.Skin+"|"+v.Power+"|"+v.Busy+"|"+PeerUnread(v.Id)+"|"+ReadyChat(v.Id)))
                 +":"+action+":"+reply+":"+pairing+":"+error;
             if(friendKey==key)return;
             friendKey=key;
             friendCaption.Text="在线好友  ·  "+people.Length;
             friendHint.Text=outgoing!=null?(pairing?"正在连接…":"已发出邀请，等待同意"):
-                incoming!=null?"收到邀请，请查看弹窗":p==null?"上线后可自动发现好友":"同一网段  ·  同意后自动开打";
+                incoming!=null?"收到邀请，请查看弹窗":p==null?"上线后可自动发现好友":"同一网段  ·  可私聊、约战";
             friendList.Children.Clear();friendList.Height=Math.Max(211,people.Length*73-8);
             if(people.Length==0){
                 EmptyFriends(p==null,error);return;
@@ -130,11 +130,17 @@ namespace LaoWuCat
                 A(friendList,Picture(Catalog.Find(who.Skin),51),11,y+6);
                 Box(friendList,49,y+45,12,12,White,6);
                 Box(friendList,51,y+47,8,8,who.Busy?Orange:"#36B87B",4);
-                var name=L(friendList,who.Name,74,y+9,14,Ink,true,208);
+                int unread=PeerUnread(who.Id);
+                var name=L(friendList,who.Name,71,y+9,who.Name.Length>10?12:14,Ink,true,153);
                 name.IsHitTestVisible=true;name.ToolTip=who.Name+"  "+ShortId(who.Id);
-                L(friendList,"战力 "+who.Power+"   ·   "+(duplicate?ShortId(who.Id):Catalog.NameOf(who.Skin)),74,y+35,12,Sub,false,205);
+                L(friendList,"战力 "+who.Power+"   ·   "+(duplicate?ShortId(who.Id):Catalog.NameOf(who.Skin)),71,y+35,12,Sub,false,153);
+                bool capable=ReadyChat(who.Id);
+                var talk=B(friendList,230,y+15,69,35,"发消息",()=>ContactFriend(who.Id),capable?Ink:Soft,capable?White:Green,11,12);
+                talk.ToolTip=capable?"打开一对一会话":"双方需更新至 8.3.0 或以上，并已上线";
+                AutomationProperties.SetName(talk,"发消息 "+who.Name);
+                if(unread>0)ChatBadge(friendList,294,y+14,unread);
                 string label=sent?"取消邀请":asked?"待回应":who.Busy?"忙碌中":"邀请";
-                var b=B(friendList,291,y+15,92,35,label,()=>SendInvitation(who.Id),sent?Peach:Mint,sent?Alert:Ink,11,13);
+                var b=B(friendList,305,y+15,82,35,label,()=>SendInvitation(who.Id),sent?Peach:Mint,sent?Alert:Ink,11,13);
                 b.IsEnabled=sent||(!who.Busy&&!HasInvitation);
                 AutomationProperties.SetName(b,label+" "+who.Name);
             }
@@ -148,7 +154,7 @@ namespace LaoWuCat
             PetArt(c,192,11,82,new Outfit{Skin="orange"},5,true);
             bool failed=!String.IsNullOrEmpty(error);
             L(c,offline?"和同事的猫来一场对战":failed?"暂时无法发现好友":"正在等小伙伴上线",0,93,16,Ink,true,396,true);
-            string reason=offline?"取好昵称后上线，就能互相邀请、查看敲键榜。":
+            string reason=offline?"取名上线后，可以互发消息、约战和查看敲键榜。":
                 failed?error:"双方在同一局域网上线后，好友会自动出现。";
             var msg=Paragraph(c,reason,14,121,368,12,failed?Alert:Sub);msg.TextAlignment=TextAlignment.Center;msg.MaxHeight=40;
             if(offline)B(c,109,158,178,37,string.IsNullOrEmpty(s.Nickname)?"取名并上线":"确认上线",EditNickname,Mint,Ink);
@@ -158,7 +164,7 @@ namespace LaoWuCat
         {
             var c=Dialog("怎样找到好友",353);
             string[] titles={"两台电脑都要上线","检查是否在同一网段","还找不到？试试邀请码"};
-            string[] tips={"双方都使用 8.2.0 或更新版本，保存昵称并上线。通常几秒钟后就能看到对方。",
+            string[] tips={"保存昵称并上线，几秒后就能看到对方。约战需 8.2.0 或以上，私聊需双方升级到 8.3.0。",
                 "使用允许设备互连的有线网络或 Wi-Fi。有些公司网络会隔离设备或限制广播。",
                 "一方创建房间，把一次性邀请码发给对方。对方点「加入房间」，连接后自动开打。"};
             for(int j=0;j<3;j++){

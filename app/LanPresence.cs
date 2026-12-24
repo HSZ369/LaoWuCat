@@ -14,7 +14,7 @@ namespace LaoWuCat
 {
     // Explicit online mode only. Every socket is nonblocking. A short,
     // bounded dispatcher poll keeps both state and callbacks on the UI thread.
-    internal sealed class LanPresence : IDisposable
+    internal sealed partial class LanPresence : IDisposable
     {
         const int Port=54821, MaxPacket=320, MaxPeers=96;
         const string Protocol="LWC82|";
@@ -22,7 +22,7 @@ namespace LaoWuCat
         static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
         readonly DispatcherTimer timer;
         readonly Stopwatch clock=Stopwatch.StartNew();
-        readonly byte[] buffer=new byte[MaxPacket+1];
+        readonly byte[] buffer=new byte[LanChatCrypto.MaxWire+1];
         readonly Dictionary<string,Peer> peers=new Dictionary<string,Peer>();
         readonly Dictionary<string,Receipt> receipts=new Dictionary<string,Receipt>();
         readonly Dictionary<IPAddress,int> traffic=new Dictionary<IPAddress,int>();
@@ -39,6 +39,7 @@ namespace LaoWuCat
 
         sealed class Peer
         {
+            internal readonly ChatPeer Chat=new ChatPeer();
             internal LanPlayer Card;
             internal IPEndPoint Address;
             internal long Heard,Sequence;
@@ -71,7 +72,7 @@ namespace LaoWuCat
 
         internal LanPresence(Dispatcher dispatcher)
         {
-            Id=Token();Status="";
+            InitChat();Status="";
             timer=new DispatcherTimer(DispatcherPriority.Background,dispatcher);
             timer.Interval=TimeSpan.FromMilliseconds(80);
             timer.Tick+=Poll;
@@ -176,7 +177,7 @@ namespace LaoWuCat
             timer.Stop();fault=false;
             if(offer!=null){if(offer.Link!=null)offer.Link.Dispose();offer=null;dirty=true;}
             if(socket!=null){socket.Close();socket=null;route=null;dirty=true;}
-            peers.Clear();receipts.Clear();traffic.Clear();
+            peers.Clear();receipts.Clear();traffic.Clear();ForgetChat(null);
         }
         void Send(IPEndPoint endpoint,string message)
         {
@@ -214,6 +215,7 @@ namespace LaoWuCat
                 if(socket==null)return;
                 if(fault){Unavailable();return;}
                 foreach(var p in peers.Values.Where(p=>Now-p.Heard>=offlineMs).ToArray())Remove(p);
+                PumpChat();
                 if(offer!=null){
                     if(Now>=offer.Until)Drop("T","邀请已超时。");
                     else if(offer.Packet!=null&&Now>=offer.Again)Resend();
@@ -234,13 +236,18 @@ namespace LaoWuCat
             var flags=SocketFlags.None;
             int size=socket.ReceiveMessageFrom(buffer,0,buffer.Length,ref flags,ref endpoint,out info);
             var from=(IPEndPoint)endpoint;
-            if(size<32||size>MaxPacket||(flags&SocketFlags.Truncated)!=0||from.Port!=remotePort||
+            if(size<32||size>LanChatCrypto.MaxWire||(flags&SocketFlags.Truncated)!=0||from.Port!=remotePort||
                (route.Index!=0&&info.Interface!=route.Index)||!route.Allows(from.Address))return;
             bool direct=route.Address.Equals(info.Address);
             if(!direct&&!broadcast.Address.Equals(info.Address))return;
             int count;traffic.TryGetValue(from.Address,out count);
             if(count>=20)return;
             traffic[from.Address]=count+1;
+            if(buffer[0]=='L'&&buffer[1]=='W'&&buffer[2]=='C'&&buffer[3]=='3'){
+                if(direct)ReadChat(from,size);
+                return;
+            }
+            if(size>MaxPacket)return;
             string text=Utf8.GetString(buffer,0,size);
             if(!text.StartsWith(Protocol,StringComparison.Ordinal))return;
             var f=text.Split('|');
@@ -250,7 +257,9 @@ namespace LaoWuCat
             if(f[1]=="H"){Heartbeat(from,peer,f);return;}
             if(peer==null)return;
             if(f[1]=="X"&&f.Length==3){Remove(peer);return;}
-            if(!direct||f.Length<5||f[3]!=Id||!ValidToken(f[4]))return;
+            if(!direct||f.Length<5||f[3]!=Id)return;
+            if(f[1]=="J"&&f.Length==5){ChatHello(peer,f[4]);return;}
+            if(!ValidToken(f[4]))return;
             Control(peer,f);
         }
         void Heartbeat(IPEndPoint from,Peer peer,string[] f)
@@ -273,10 +282,11 @@ namespace LaoWuCat
                 card.Today!=old.Today||card.Week!=old.Week||card.Total!=old.Total||
                 card.Power!=old.Power||card.Busy!=old.Busy)dirty=true;
             peer.Card=card;peer.Heard=Now;peer.Sequence=sequence;
+            AdvertiseChat(peer);
         }
         void Remove(Peer p)
         {
-            peers.Remove(p.Card.Id);dirty=true;
+            peers.Remove(p.Card.Id);dirty=true;ForgetChat(p);
             if(offer!=null&&offer.Peer==p)Drop(null,"好友已离线，邀请已结束。");
         }
         string Packet(string type,Peer p,string key)
@@ -415,7 +425,7 @@ namespace LaoWuCat
             disposed=true;
             if(offer!=null)Drop("C",null);
             if(socket!=null)Send(broadcast,"X|"+Id);
-            Shutdown();timer.Tick-=Poll;clock.Stop();
+            Shutdown();StopChat();timer.Tick-=Poll;clock.Stop();
         }
     }
 }

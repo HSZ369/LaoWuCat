@@ -61,24 +61,35 @@ namespace LaoWuCat
                 Click(p,"小豆芽");Click(p,"去抽奖");Click(p,"抽 1 次");Pump(950);
                 Check(s.Tickets==2&&s.Draws==1&&s.Recent.Count==1,"draw button");
                 Click(p,"返回扭蛋机");
+                s.Total=799;s.Today=799;h.Open(2,0);Pump();
+                Func<bool> canDrawTen=()=>Elements<Button>(p).Any(b=>AutomationProperties.GetName(b)=="抽 10 次"&&b.IsEnabled);
+                Check(s.Tickets==9&&!canDrawTen()&&Elements<TextBlock>(p).Any(t=>t.Text=="再敲 1 次获得下一张券"),
+                    "nine tickets leave the ten-draw button disabled");
+                h.OnKey();Pump(100);
+                Check(s.Tickets==10&&canDrawTen()&&h.Data.Load().Tickets==10&&
+                    Elements<TextBlock>(p).Any(t=>t.Text=="再敲 100 次获得下一张券"),"800th key enables and saves the tenth ticket");
+                Click(p,"抽 10 次");Pump(1250);p.DeskTestShot("ten");
+                Check(s.Tickets==0&&s.Draws==11&&s.Recent.Count==11&&h.Data.Load().Tickets==0,
+                    "exact ten-ticket payment persisted");
+                Click(p,"返回扭蛋机");
+                Check(!canDrawTen()&&!Elements<Button>(p).Any(b=>AutomationProperties.GetName(b)=="抽 1 次"&&b.IsEnabled),
+                    "no draw button stays enabled with an empty balance");
                 s.Total=9999;s.Today=9999;h.Open(2,0);Pump();
-                Check(Elements<TextBlock>(p).Any(t=>t.Text=="再敲 1 次获得下一张券"),"last step on lottery page");
+                Check(s.Tickets==91&&Elements<TextBlock>(p).Any(t=>t.Text=="再敲 1 次获得下一张券"),"last step on lottery page");
                 h.OnKey();Pump();
-                Check(s.Tickets==12&&Elements<TextBlock>(p).Any(t=>t.Text=="再敲 1000 次获得下一张券"),
+                Check(s.Tickets==92&&Elements<TextBlock>(p).Any(t=>t.Text=="再敲 100 次获得下一张券"),
                     "ticket granted at 10000 and progress reset");
                 Check(Elements<TextBlock>(p).Any(t=>t.Text.Contains("解锁礼物")&&t.Text.Contains("抽奖券 +1")),
                     "simultaneous gift and ticket notice survives page refresh");
-                Click(p,"抽 10 次");Pump(1250);p.DeskTestShot("ten");
-                Check(s.Tickets==2&&s.Draws==11&&s.Recent.Count==11,"ten buttons");
-                Click(p,"返回扭蛋机");Click(p,"规则说明  ›");
-                Check(Elements<TextBlock>(p).Any(t=>t.Text=="累计每敲 1000 次，获得 1 张抽奖券"),"updated lottery rules");
+                Click(p,"规则说明  ›");
+                Check(Elements<TextBlock>(p).Any(t=>t.Text=="累计每敲 100 次，获得 1 张抽奖券"),"updated lottery rules");
                 p.DeskTestShot("rules");Click(p,"知道了");
                 s.Inventory["blue"]=15;s.Inventory["orange"]=2;
                 h.Pet.OpenFromTest("furnace");Pump(100);
                 Click(p,"一键填充");Click(p,"开始融合    3 / 3");p.DeskTestShot("confirm");Click(p,"取消");
                 Check(s.Qty("blue")==15,"cancel unchanged");
                 Click(p,"开始融合    3 / 3");Click(p,"确认融合");Pump(1200);p.DeskTestShot("won");
-                Check(s.Qty("blue")==12&&Catalog.Find(s.Recent[0]).Rank==1&&s.Tickets==2,"fusion accounting");
+                Check(s.Qty("blue")==12&&Catalog.Find(s.Recent[0]).Rank==1&&s.Tickets==92,"fusion accounting");
                 Click(p,"返回熔炉");Click(p,"查看可得皮肤  ›");p.DeskTestShot("options");Click(p,"返回");
                 h.Pet.OpenFromTest("closet");Pump();
                 s.Give(Catalog.Find("h1"));h.Open(1,1);Pump();Click(p,"小王冠");Click(p,"换上");Check(s.Hat=="h1","hat on");
@@ -105,7 +116,8 @@ namespace LaoWuCat
                 Check(Elements<TextBlock>(p).Any(t=>t.Text=="再敲 "+s.UntilTicket+" 次获得下一张券"),"live ticket progress beside typing chart");
                 h.Pet.RealCapture(s);
                 h.Save();var saved=h.Data.Load();
-                Check(saved.Draws==s.Draws&&saved.Qty("blue")==s.Qty("blue")&&saved.Looks.Count==1&&saved.Size==s.Size&&saved.Muted,"restart persistence");
+                Check(saved.Draws==s.Draws&&saved.Tickets==s.Tickets&&saved.UntilTicket==s.UntilTicket&&
+                    saved.Qty("blue")==s.Qty("blue")&&saved.Looks.Count==1&&saved.Size==s.Size&&saved.Muted,"restart persistence");
                 Console.WriteLine("PASS live WPF interaction walkthrough "+Assertions+" assertions");
             }finally{h.Cleanup();}
         }

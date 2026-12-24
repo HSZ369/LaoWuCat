@@ -38,7 +38,8 @@ namespace LaoWuCat
             Closing+=delegate(object o,System.ComponentModel.CancelEventArgs e){if(!host.Closed){e.Cancel=true;Conceal();}};
             PreviewKeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Escape){if(modal)Dismiss();else Conceal();e.Handled=true;}};
             IsVisibleChanged+=delegate{if(!IsVisible){pawTimer.Stop();if(homeCat!=null)homeCat.Dress(s);}};
-            news=UpdateClient.ReadCached(); 
+            Activated+=delegate{ObserveChat();};
+            news=UpdateClient.ReadCached();
         }
         void LayoutWindow()
         {
@@ -79,6 +80,7 @@ namespace LaoWuCat
             if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
             if(ShowActivated){Activate();Focus();}
             PromptNickname();
+            if(page==6&&sub==1&&!s.Mini&&!modal)ObserveChat();
         }
         void Conceal(){Hide();host.Save();}
         public void Navigate(int p,int tab=0)
@@ -98,7 +100,7 @@ namespace LaoWuCat
             try{
                 if(root!=null){root.IsEnabled=true;}
                 if(restore&&scroller!=null)offset=scroller.VerticalOffset;else if(!restore)offset=0;
-                ResetArenaView();
+                ResetArenaView();ResetChatView();
                 scroller=null;homeCat=null;homeCount=homeAll=miniTotal=homeProgress=homeLevel=drawBalance=drawGap=null;
                 homeBar=null;modal=false;mask=null;pending=false;
                 Frame.Children.Clear();LayoutWindow();
@@ -109,8 +111,10 @@ namespace LaoWuCat
                 var bar=Box(root,6,3,w-12,52,"#01000000",20);bar.MouseLeftButtonDown+=DragPanel;
                 A(root,new Artwork(32,32,100,100,Art.Logo),19,12);
                 L(root,"老吴的猫",59,16,17,Ink,true);
+                ChatShortcut();
                 IconButton(root,275,11,34,"bell","版本与公告",()=>Navigate(4,1),null,Ink,18);
-                if(Unread)Box(root,298,16,7,7,Orange,4);
+                newsDot=Box(root,298,16,7,7,Orange,4);newsDot.IsHitTestVisible=false;
+                newsDot.Visibility=Unread?Visibility.Visible:Visibility.Collapsed;
                 IconButton(root,312,11,34,"mini","迷你计数窗",Mini,null,Ink,18);
                 Box(root,354,20,1,16,"#D7DFD9",0);
                 IconButton(root,360,11,34,"min","最小化",()=>WindowState=WindowState.Minimized);
@@ -135,6 +139,7 @@ namespace LaoWuCat
                     case 2: Games();break;case 3: Album();break;
                     case 4: if(sub==1)NewsPage();else Settings();break;
                     case 5: ArenaPage();break;
+                    case 6: ChatPage();break;
                 }
             }finally{drawing=false;}
         }
@@ -148,12 +153,19 @@ namespace LaoWuCat
             SetCount(miniTotal,s.Today,96,27);
             L(root,host.CounterUnavailable?"计数不可用":"退出桌宠即停止",88,54,10.5,host.CounterUnavailable?Alert:Green);
             IconButton(root,187,20,35,"mini","展开小窗",Mini,White);
+            chatDot=Box(root,214,20,8,8,Orange,4);
+            chatDot.IsHitTestVisible=false;RefreshChatBadge();
             IconButton(root,229,20,35,"close","隐藏到托盘",Conceal);
         }
         public void FromPet()
         {
             if(host.Closed||drawing||pending||!IsVisible||modal)return;
-            pending=true;Dispatcher.BeginInvoke(new Action(delegate{pending=false;if(IsVisible&&!modal&&!host.Closed)Build(true);}),DispatcherPriority.Background);
+            // Background refreshes must not disrupt composition in the chat box.
+            if(page==6&&!s.Mini&&sub==1){
+                if(newsDot!=null)newsDot.Visibility=Unread?Visibility.Visible:Visibility.Collapsed;
+                ChatStatus();return;
+            }
+            pending=true;Dispatcher.BeginInvoke(new Action(delegate{pending=false;if(IsVisible&&!modal&&!host.Closed&&!(page==6&&!s.Mini&&sub==1))Build(true);}),DispatcherPriority.Background);
         }
         public void OnCount(bool ticket,Item gift)
         {

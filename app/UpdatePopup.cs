@@ -53,7 +53,7 @@ namespace LaoWuCat
             var info=news;
             if(host.Closed||!checkedSubscription||info==null||!info.HasUpdate||!s.NewsAlert||!s.AutoCheck||
                 checking||SeeingNews||BusyHere||HasInvitation||popups.HasRelease||popups.HasRank||
-                popups.HasInvite||(IsVisible&&modal))return;
+                popups.HasInvite||popups.HasChat||(IsVisible&&modal))return;
             if(info.ReleaseId==s.AnnouncedRelease&&s.NextUpdateReminderUtc>utc.Ticks&&
                 s.NextUpdateReminderUtc<=utc.AddDays(2).Ticks)return;
             string id=info.ReleaseId;

@@ -44,10 +44,11 @@ namespace LaoWuCat
                 Check(old.Hidden&&old.Paused&&!old.ShowCounter,"display preferences retained");
                 DateTime midnight=DateTime.Today.AddDays(1);
                 old.Press(midnight.AddTicks(-1));
-                Check(old.Today==43&&old.Total==100&&old.Tickets==2&&old.UntilTicket==900,
-                    "100 no longer awards a ticket; display settings do not gate counts");
+                Check(old.Today==43&&old.Total==100&&old.Tickets==3&&old.UntilTicket==100&&old.TicketProgress==0,
+                    "100 awards a ticket even with the counter hidden");
                 old.Press(midnight);
-                Check(old.Today==1&&old.Total==101&&old.Days.Count==2,"first release at midnight");
+                Check(old.Today==1&&old.Total==101&&old.Days.Count==2&&old.Tickets==3&&old.UntilTicket==99,
+                    "first release at midnight retains lifetime ticket progress");
                 Check(old.Days[PetState.Key(midnight.AddDays(-1))]==43,"previous daily total retained");
                 Check(!old.RollDay(midnight.AddSeconds(1))&&old.Today==1,"timer cannot double reset");
                 Check(old.RollDay(midnight.AddDays(1))&&old.Today==0&&old.Total==101,"midnight with no strokes");
@@ -61,7 +62,7 @@ namespace LaoWuCat
         static void TicketUpgrade(string root)
         {
             var day=DateTime.Today;
-            foreach(long total in new long[]{0,99,100,450,999,1000,1100,1999,3200,84573}){
+            foreach(long total in new long[]{0,1,98,99,100,101,450,999,1000,1100,1999,3200,84573}){
                 string dir=Path.Combine(root,"ticket-v801-"+total);
                 Directory.CreateDirectory(dir);
                 string file=Path.Combine(dir,"home-v8.json");
@@ -76,29 +77,120 @@ namespace LaoWuCat
                 Check(state.Tickets==original&&state.Total==total&&state.Draws==draws,"retained legacy ticket balance "+total);
                 Check(state.Pity==2&&state.Recent.SequenceEqual(new[]{"h1","blue"})&&state.Qty("blue")==3,
                     "pity, history and inventory survived migration");
-                long need=1000-total%1000;
-                Check(state.UntilTicket==need&&state.TicketProgress==total%1000,"next absolute ticket milestone");
+                long need=100-total%100;
+                Check(state.UntilTicket==need&&state.TicketProgress==total%100,"next absolute ticket milestone");
                 Check(profile.Save(state),"write migration");
                 state=profile.Load();
                 Check(state.Tickets==original&&state.UntilTicket==need,"reload never reissues old credit");
                 for(long i=1;i<need;i++)state.Press(day);
-                Check(state.Tickets==original&&state.UntilTicket==1,"no reward between thousands, including old hundred boundaries");
+                Check(state.Tickets==original&&state.UntilTicket==1,"no reward before the next hundred");
                 state.Press(day);
-                Check(state.Tickets==original+1&&state.UntilTicket==1000&&state.TicketProgress==0,
-                    "one new ticket on the next thousand from "+total);
+                Check(state.Tickets==original+1&&state.UntilTicket==100&&state.TicketProgress==0,
+                    "one new ticket on the next hundred from "+total);
                 var game=new Rewards(state,new Random(91));
                 Check(game.Draw(1).Length==1&&state.Tickets==original&&state.Draws==draws+1,"new ticket spends normally");
                 for(int i=0;i<1000;i++)state.Press(day);
-                Check(state.Tickets==original+1,"next thousand also awards once");
+                Check(state.Tickets==original+10,"another thousand keys earn ten tickets");
                 Check(profile.Save(state),"save later balance");
                 var again=profile.Load();
                 Check(again.Tickets==state.Tickets&&again.Draws==state.Draws&&again.Pity==state.Pity&&
                     again.Recent.SequenceEqual(state.Recent),"reload preserves spending and draw history");
             }
-            var fresh=new PetState{Total=999,Draws=1};
-            var current=new Profile(Path.Combine(root,"ticket-v802"));
-            Check(current.Save(fresh)&&current.Load().Tickets==2,"fresh 999-key save never receives old-rate credit");
-            Console.WriteLine("PASS 100-to-1000 migration, previous balance, history, boundary timing and reload");
+            var fresh=new PetState{Total=84573,Draws=1};
+            var current=new Profile(Path.Combine(root,"ticket-v830"));
+            Check(fresh.Tickets==847&&current.Save(fresh)&&current.Load().Tickets==847,
+                "new 8.3 profile always earns the full hundred-key rate");
+            Console.WriteLine("PASS new profiles and direct 8.0.1 upgrades, history, hundred-key boundaries and reload");
+        }
+        static void TicketUpgrade820(string root)
+        {
+            // Write the old schema, never the new PetState migration marker.
+            // Each row specifies lifetime keys, legacy credit, spent tickets and
+            // the independently expected opening balance. Credit can include
+            // partial thousands already rewarded by an earlier 8.0.1 upgrade.
+            var samples=new long[,]{
+                {0,0,0,3},{99,0,3,0},{100,0,3,1},{199,0,0,4},
+                {999,0,0,12},{999,9,3,9},{1000,0,0,4},{1099,9,0,13},
+                {1100,0,4,1},{1499,13,5,12},{1500,13,5,13},{1999,9,0,22},
+                {2000,9,0,14},{2001,18,0,23},{19234,9,16,17},{183210,0,112,76},
+                {999999999999L,0,0,1000000011L},{999999999999L,8999999991L,0,10000000002L}
+            };
+            var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+            var day=DateTime.Today;
+            for(int i=0;i<samples.GetLength(0);i++){
+                long total=samples[i,0],credit=samples[i,1],expected=samples[i,3];
+                int draws=(int)samples[i,2];
+                string dir=Path.Combine(root,"ticket-v820-"+i);
+                Directory.CreateDirectory(dir);
+                var old=new {Total=total,LegacyTicketCredit=credit,Draws=draws,Pity=7,Nickname="山竹",
+                    DuelWins=5,DuelLosses=3,LanEnabled=true,RankPopups=false,Skin="ink",
+                    Recent=new[]{"ink","h1"},Inventory=new Dictionary<string,int>{{"ink",4},{"h1",2}}};
+                File.WriteAllText(Path.Combine(dir,"home-v8.json"),json.Serialize(old));
+                var profile=new Profile(dir);
+                var state=profile.Load();
+                for(int pass=0;pass<2;pass++){
+                    Check(state.Total==total&&state.Draws==draws&&state.Tickets==expected&&
+                        state.TicketProgress==total%100&&state.UntilTicket==100-total%100,
+                        "8.2 opening balance and remainder "+i+" pass "+pass);
+                    Check(state.Pity==7&&state.Skin=="ink"&&state.Qty("ink")==4&&state.Qty("h1")==2&&
+                        state.Recent.SequenceEqual(old.Recent)&&state.Nickname=="山竹"&&state.DuelWins==5&&
+                        state.DuelLosses==3&&state.LanEnabled&&!state.RankPopups,"8.2 inventory and LAN data intact");
+                    Check(profile.Save(state),"8.2 save after conversion");state=profile.Load();
+                }
+                if(total==PetState.MaxTotal){
+                    state.Press(day);
+                    Check(state.Total==total&&state.Tickets==expected,"capped counter cannot keep granting tickets");
+                    continue;
+                }
+                // Pass a new thousand, save, restart, then pass another hundred.
+                // Recalculating the historical deduction at either point loses tickets.
+                int boundary=1000-(int)(total%1000);
+                for(int n=1;n<=boundary+100;n++){
+                    state.Press(day);
+                    if(n==boundary||n==boundary+100){
+                        Check(profile.Save(state),"8.3 crossing save");state=profile.Load();
+                    }
+                    Check(state.Total==total+n&&state.Tickets==expected+(total%100+n)/100&&
+                        state.UntilTicket==100-(total+n)%100,"8.2 migration is applied once "+i);
+                }
+            }
+            Console.WriteLine("PASS 18 old-rate profiles, partial and full previous credit, no repeat conversion, 64-bit totals");
+        }
+        static void TicketTenAcrossMidnight(string root)
+        {
+            var day=DateTime.Today;
+            foreach(bool upgrade in new[]{false,true}){
+                string dir=Path.Combine(root,upgrade?"ten-v820":"ten-v830");
+                Directory.CreateDirectory(dir);
+                var profile=new Profile(dir);
+                if(upgrade)File.WriteAllText(Path.Combine(dir,"home-v8.json"),
+                    "{\"Total\":6999,\"LegacyTicketCredit\":0,\"Draws\":9,\"Pity\":9}");
+                var state=profile.Load();
+                if(!upgrade)for(int i=0;i<699;i++)state.Press(day);
+                int spent=state.Draws,pity=state.Pity;
+                long start=state.Total;
+                var game=new Rewards(state,new Random(830));
+                Check(state.Tickets==9&&state.UntilTicket==1&&game.Draw(10).Length==0&&state.Draws==spent&&
+                    state.Pity==pity&&state.Recent.Count==0,"nine tickets cannot partially pay for ten draws");
+                Check(profile.Save(state),"save one key short of ten tickets");state=profile.Load();
+                state.Press(day.AddDays(1));
+                Check(state.Today==1&&state.Total==start+1&&state.Tickets==10&&state.TicketProgress==0&&
+                    state.UntilTicket==100,"one key across midnight completes a ten-draw balance");
+                game=new Rewards(state,new Random(830));
+                var prizes=game.Draw(10);
+                Check(prizes.Length==10&&(!upgrade||prizes[0].Rank>=2)&&state.Draws==spent+10&&state.Tickets==0&&
+                    state.Recent.SequenceEqual(prizes.Reverse().Select(p=>p.Id)),"ten draws spend exactly ten and preserve pity");
+                Check(profile.Save(state),"persist ten draws");
+                var read=profile.Load();
+                Check(read.Tickets==0&&read.Total==start+1&&read.Draws==spent+10&&read.Pity==state.Pity&&
+                    read.Recent.SequenceEqual(state.Recent)&&state.Inventory.All(p=>read.Qty(p.Key)==p.Value)&&
+                    new Rewards(read,new Random(830)).Draw(1).Length==0,"reload never refunds the ten draws");
+                for(int i=0;i<99;i++)read.Press(day.AddDays(1));
+                Check(read.Tickets==0&&read.UntilTicket==1,"still empty at 99 keys after a ten-draw");
+                read.Press(day.AddDays(1));
+                Check(read.Tickets==1&&profile.Save(read)&&profile.Load().Tickets==1,"next hundred after spending survives restart");
+            }
+            Console.WriteLine("PASS nine-to-ten ticket boundary, midnight, ten-draw and restart on fresh and migrated profiles");
         }
         static void ExpandedCatalog(string root)
         {
@@ -167,8 +259,8 @@ namespace LaoWuCat
             Check(state.Skin=="elf"&&state.Hat=="h27"&&state.Effect=="e21"&&state.Looks.Count==1&&
                 state.Looks[0].Skin=="leopard"&&state.Looks[0].Neck=="n21"&&state.Looks[0].Prop=="p35",
                 "outfit and preset retain the previous last item in every accessory group");
-            Check(state.Total==19234&&state.Draws==16&&state.Tickets==15&&state.Pity==6&&state.Recent.SequenceEqual(recent),
-                "free cat leaves balance, count, pity and history intact");
+            Check(state.Total==19234&&state.Draws==16&&state.Tickets==17&&state.Pity==6&&state.Recent.SequenceEqual(recent),
+                "19234 with nine old credits retains fifteen tickets and converts two more");
             state.NewItems.Remove("lihua");
             Check(profile.Save(state),"save dismissed Li Hua badge");
             state=profile.Load();
@@ -197,8 +289,8 @@ namespace LaoWuCat
             var prior=new Profile(previous);var stable=prior.Load();
             Check(oldInventory.Count==210&&stable.Inventory.Count==210&&oldInventory.All(p=>stable.Qty(p.Key)==p.Value),
                 "8.0.3 preserves all 180 original accessories and all 30 skin stacks");
-            Check(stable.Tickets==74&&stable.Pity==7&&stable.Recent.SequenceEqual(found)&&stable.NewItems.SequenceEqual(found),
-                "no credit, pity, history or badge changed on 8.0.3 upgrade");
+            Check(stable.Tickets==76&&stable.Pity==7&&stable.Recent.SequenceEqual(found)&&stable.NewItems.SequenceEqual(found),
+                "183210 preserves 74 tickets plus two for the remainder, pity, history and badges");
             Check(Enumerable.Range(0,5).All(g=>stable.Get(g)==last.Get(g)&&stable.Looks[0].Get(g)==last.Get(g)),
                 "8.0.3 keeps equipment and saved looks");
             string latest=Path.Combine(root,"catalog-v805");
@@ -215,7 +307,7 @@ namespace LaoWuCat
             for(int turn=0;turn<2;turn++){
                 Check(oldInventory.Count==330&&upgraded.Inventory.Count==330&&oldInventory.All(p=>upgraded.Qty(p.Key)==p.Value),
                     "8.0.5 stack quantities unchanged including all four decoration types");
-                Check(!Catalog.AddedCats.Any(upgraded.Owns)&&upgraded.Total==183210&&upgraded.Tickets==74&&upgraded.Pity==7&&
+                Check(!Catalog.AddedCats.Any(upgraded.Owns)&&upgraded.Total==183210&&upgraded.Tickets==76&&upgraded.Pity==7&&
                     upgraded.Recent.SequenceEqual(found)&&upgraded.NewItems.SequenceEqual(found),"8.0.5 progress and unread markers");
                 Check(Enumerable.Range(0,5).All(g=>upgraded.Get(g)==last.Get(g)&&upgraded.Looks[0].Get(g)==last.Get(g)),
                     "8.0.5 equipment and saved looks");
@@ -261,7 +353,7 @@ namespace LaoWuCat
                 var result=rewards.Fuse(picked);
                 Check(result!=null&&result.Rank==cat.Rank+1&&state.Qty(result.Id)==1&&state.Recent.Single()==result.Id,
                     "grants next tier for "+cat.Id);
-                Check(state.Qty(cat.Id)==1&&state.Skin==cat.Id&&state.Tickets==13&&state.Pity==3&&state.Draws==2,
+                Check(state.Qty(cat.Id)==1&&state.Skin==cat.Id&&state.Tickets==124&&state.Pity==3&&state.Draws==2,
                     "equipped final copy and draw accounting protected "+cat.Id);
                 Check(rewards.Fuse(material)==null&&rewards.Available(cat.Rank)==0&&rewards.Fill(cat.Rank,material).Count==0,
                     "cannot consume last copy via fill or direct fusion "+cat.Id);
@@ -274,6 +366,8 @@ namespace LaoWuCat
             Directory.CreateDirectory(root);File.WriteAllText(Path.Combine(root,"friend.txt"),"62\n11\n");
             CounterUpgrade(root);
             TicketUpgrade(root);
+            TicketUpgrade820(root);
+            TicketTenAcrossMidnight(root);
             ExpandedCatalog(root);
             CatMaterials();
             var profile=new Profile(root);
@@ -283,19 +377,21 @@ namespace LaoWuCat
             Check(s.Tickets==3&&s.Inventory.Count==3&&s.Qty("lihua")==1,"v7 import receives three free tickets and cats");
             var game=new Rewards(s,new Random(2026));
             Check(game.Draw(10).Length==0&&s.Draws==0,"reject overspend");
-            for(int i=0;i<100;i++)s.Press(day);
-            Check(s.Today==100&&s.Total==100&&s.Tickets==3&&s.UntilTicket==900,"no grant at 100 keystrokes");
+            for(int i=0;i<99;i++)s.Press(day);
+            Check(s.Tickets==3&&s.TicketProgress==99&&s.UntilTicket==1,"first 99 keys");
+            s.Press(day);
+            Check(s.Today==100&&s.Total==100&&s.Tickets==4&&s.UntilTicket==100,"first ticket at 100 keystrokes");
             for(int i=100;i<999;i++)s.Press(day);
-            Check(s.Tickets==3&&s.UntilTicket==1,"one keystroke left");
+            Check(s.Tickets==12&&s.UntilTicket==1,"one keystroke left");
             var milestone=s.Press(day.AddDays(1));
-            Check(s.Today==1&&s.Total==1000&&s.Tickets==4&&s.UntilTicket==1000&&milestone==Catalog.At[1000],
+            Check(s.Today==1&&s.Total==1000&&s.Tickets==13&&s.UntilTicket==100&&milestone==Catalog.At[1000],
                 "ticket and gift together across midnight");
             s.RollDay(day);Check(s.Today==999,"daily resume across date changes");
             for(int i=0;i<850000;i++)s.Press(day);
             var newGifts=s.NewItems.Where(id=>Catalog.Find(id).Group==5).ToArray();
             Check(s.GiftCount()==Catalog.Gifts.Length&&newGifts.SequenceEqual(expectedGifts),"unlocked only missing gifts, once each");
             long before=s.Tickets;
-            Check(before==854&&s.Total==851000,"exact ticket count after many milestones");
+            Check(before==8513&&s.Total==851000,"exact ticket count after many milestones");
             var all=new HashSet<string>();
             for(int k=0;k<80;k++){
                 int unluck=s.Pity;
@@ -400,7 +496,8 @@ namespace LaoWuCat
                 IntPtr hwnd=new WindowInteropHelper(test).Handle;
                 long start=h.S.Total;
                 PulseKey(hwnd,false);PulseKey(hwnd,false);PulseKey(hwnd,false);PulseKey(hwnd,true);
-                Pump(100);Check(h.S.Total==start+1,"repeat counts once");
+                Pump(100);Check(h.S.Total==start+1&&h.S.Tickets==3&&h.Data.Load().Tickets==3,
+                    "key repeat counts once and the hundredth key persists the ticket while hidden");
                 for(int i=0;i<6;i++){PulseKey(hwnd,false);PulseKey(hwnd,true);}
                 Pump(120);Check(h.S.Total==start+7,"hidden counts six taps");
                 h.Cleanup();

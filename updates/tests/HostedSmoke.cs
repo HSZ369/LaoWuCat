@@ -23,7 +23,17 @@ namespace LaoWuCat
             // Pre-handoff releases downloaded a conventional installer. For newer
             // clients, exercise the reader from the actual deployed assembly.
             var reader = client.GetMethod("ReadVerifiedUpdate", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-            if (reader == null) return;
+            if (reader == null)
+            {
+                Require(client.Assembly.GetName().Version == new Version(8, 0, 1, 0) &&
+                    client.GetMethod("LaunchInstaller", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic) != null &&
+                    String.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase),
+                    "8.0.1 uses a conventional installer, without an embedded update helper");
+                var verify = client.GetMethod("VerifyPackage", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                using (var saved = File.OpenRead(path)) verify.Invoke(null, new object[] { saved, news });
+                Console.WriteLine("PASS Original 8.0.1 client accepts the signed setup for " + info.Version);
+                return;
+            }
             Require(String.Equals(Path.GetExtension(path), ".lwupdate", StringComparison.OrdinalIgnoreCase),
                 "In-app update downloaded as .lwupdate");
             var data = reader.Invoke(null, new object[] { news, path }) as byte[];
@@ -37,6 +47,8 @@ namespace LaoWuCat
         private static void CheckPriorWorker(Assembly previous, string temp, string path, UpdateInfo info)
         {
             const BindingFlags hidden = BindingFlags.Static | BindingFlags.NonPublic;
+            // CheckInAppPackage verifies the original direct-installer path on 8.0.1.
+            if (previous.GetName().Version == new Version(8, 0, 1, 0)) return;
             Assembly worker;
             using (var embedded = previous.GetManifestResourceStream("LaoWuCat.Update.exe"))
             using (var output = new MemoryStream())

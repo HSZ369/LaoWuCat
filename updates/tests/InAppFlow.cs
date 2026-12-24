@@ -54,7 +54,7 @@ namespace LaoWuCat
         const string SourceVersion="8.0.2",TargetVersion="8.0.3";
         static readonly bool WithStarter=false;
 #else
-        const string SourceVersion="8.1.1",TargetVersion="8.2.0";
+        const string SourceVersion="8.2.0",TargetVersion="8.3.0";
         static readonly bool WithStarter=true;
 #endif
         static void SeedLegacy(PetState state)
@@ -70,10 +70,21 @@ namespace LaoWuCat
             state.Total=4200;state.Today=200;state.Days[state.Day]=state.Today;
             state.Draws=1;state.Pity=1;
         }
-        static void CheckProgress(PetState state, bool hasStarter)
+        static void CheckProgress(PetState state, bool hasStarter, bool migrated=false)
         {
-            Must(state.Total==4219 && state.Draws==1 && state.Tickets==6 && state.TicketProgress==219 &&
-                state.Pity==1 && state.Recent.SequenceEqual(new[]{"h1"}),"keystrokes, ticket progress, pity and history");
+            Must(state.Total==4219 && state.Draws==1 && state.LegacyTicketCredit==0 &&
+                state.Pity==1 && state.Recent.SequenceEqual(new[]{"h1"}),"keystrokes, prior credit, pity and history");
+            // Both binaries in this harness are built from current sources.
+            // Check the historical ledger from its persisted fields, not the
+            // current Tickets getter on a yet-to-be-migrated JSON object.
+            if(migrated&&WithStarter){
+                Must(state.PriorTicketGap==36&&state.Tickets==8&&state.TicketProgress==19&&state.UntilTicket==81,
+                    "8.3.0 keeps 6 prior tickets and converts 219 remaining keys to 2 tickets plus 19 keys");
+            }else{
+                long old=3+state.Total/1000+state.LegacyTicketCredit-state.Draws;
+                Must(old==6&&state.Total%1000==219,
+                    "simulated "+(migrated?TargetVersion:SourceVersion)+" save retains 6 tickets and 219/1000 keys");
+            }
             Must(state.Skin=="blue" && state.Neck=="n8" && state.Looks.Count==1 &&
                 state.Looks[0].Skin=="blue" && state.Looks[0].Neck=="n8","equipped blue cat, n8 collar and preset");
             Must(state.Qty("blue")==4 && state.Qty("orange")==1 && state.Qty("n8")==1 && state.Qty("h1")==1 &&
@@ -83,8 +94,9 @@ namespace LaoWuCat
         static void CheckRestartedProfile(bool updated)
         {
             // Inspect the on-disk file before Load() can grant the starter.
-            var previous=new System.Web.Script.Serialization.JavaScriptSerializer()
-                .Deserialize<PetState>(File.ReadAllText(SavePath));
+            var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+            string original=File.ReadAllText(SavePath);
+            var previous=json.Deserialize<PetState>(original);
             CheckProgress(previous,WithStarter);
             Must(previous.Inventory.ContainsKey("lihua")==WithStarter && !previous.NewItems.Contains("lihua"),
                 SourceVersion+" kept starter count and badge state");
@@ -94,15 +106,32 @@ namespace LaoWuCat
                     "rollback retained the "+SourceVersion+" save byte for byte");
                 return;
             }
+            // Recreate the old schema only after validating the actual handoff.
+            // No old version wrote PriorTicketGap; an explicit zero is a new
+            // profile and would bypass the very migration under test.
+            var historical=json.Deserialize<Dictionary<string,object>>(original);
+            Must(historical.ContainsKey("LegacyTicketCredit"),"source snapshot includes its legacy credit");
+            historical.Remove("PriorTicketGap");
+            File.WriteAllText(SavePath,json.Serialize(historical),new UTF8Encoding(false));
             var profile=new Profile(Marker("Profile"));
             var saved=profile.Load();
-            CheckProgress(saved,true);
+            CheckProgress(saved,true,true);
             Must(saved.NewItems.Count(id=>id=="lihua")== (WithStarter?0:1),TargetVersion+" preserved starter and badge state");
             saved.NewItems.Remove("lihua");
             Must(profile.Save(saved),"save migrated wardrobe and dismissed badge");
-            saved=profile.Load();
-            CheckProgress(saved,true);
+            saved=new Profile(Marker("Profile")).Load();
+            CheckProgress(saved,true,true);
             Must(!saved.NewItems.Contains("lihua"),"reload neither duplicates the gift nor restores its badge");
+#if !PREVIOUS_MIGRATION
+            // Cross a full thousand before the next restart: recomputing the
+            // original gap here would silently take nine earned tickets away.
+            for(int i=0;i<781;i++)saved.Press(DateTime.Today);
+            Must(saved.Total==5000&&saved.Tickets==16&&saved.TicketProgress==0&&profile.Save(saved),
+                "eight more 100-key rewards through 5000 keys, saved");
+            var again=new Profile(Marker("Profile")).Load();
+            Must(again.Total==5000&&again.PriorTicketGap==36&&again.Draws==1&&again.Tickets==16&&again.UntilTicket==100,
+                "later restart keeps the original fixed gap and the new rewards");
+#endif
         }
         [STAThread] public static int Main(string[] args)
         {

@@ -32,7 +32,7 @@ namespace LaoWuCat
         {
             L(body,"桌宠设置",1,6,20,Ink,true);
             B(body,254,1,149,38,"版本与公告  ›",()=>Navigate(4,1),Mint,Ink,13,13);
-            var list=Scroll(body,52,455,1030);
+            var list=Scroll(body,52,455,1176);
             Box(list,0,0,396,156,White,17);
             L(list,"桌宠大小",15,13,14,Ink,true);
             var caption=L(list,s.Size+" px",103,14,13,Green,true);
@@ -63,11 +63,13 @@ namespace LaoWuCat
             },UpdateClient.IsConfigured?"启动时检查，运行期间每 "+Host.CheckMinutes+" 分钟检查一次":"配置作者订阅后可自动接收新消息");
             Setting(list,733,"公告和版本通知",s.NewsAlert,delegate{s.NewsAlert=!s.NewsAlert;if(!s.NewsAlert)popups.HideRelease();});
             Setting(list,788,"局域网榜单提醒",s.RankPopups,ToggleRankReminders,"上线后每天 09:30、12:00、18:25 弹出敲键榜");
-            B(list,0,867,193,45,"找回猫咪",delegate{host.Home();Toast("猫咪已回到屏幕右下方");},Mint,Ink);
-            B(list,202,867,194,45,"退出桌宠",host.Quit,"#FDE8E0",Alert);
-            Paragraph(list,"隐藏小窗后，单击系统托盘图标或双击猫咪即可重新打开。存档保留在本机，卸载和覆盖更新都会保留。",6,928,380,12);
-            L(list,"不保存按键内容。局域网上线时会共享日、周和累计次数。",6,971,12,Sub);
-            L(list,"老吴的猫  v"+UpdateClient.CurrentVersion,4,999,11,Sub,false,390,true);
+            Setting(list,861,"好友消息弹窗",s.ChatPopups,ToggleChatAlerts,"关闭后继续收消息，小窗顶部仍显示未读数");
+            Setting(list,934,"弹窗显示消息内容",s.ChatPreview,ToggleChatPreview,"默认只显示好友昵称和未读数，点击回复查看内容");
+            B(list,0,1013,193,45,"找回猫咪",delegate{host.Home();Toast("猫咪已回到屏幕右下方");},Mint,Ink);
+            B(list,202,1013,194,45,"退出桌宠",host.Quit,"#FDE8E0",Alert);
+            Paragraph(list,"隐藏小窗后，单击系统托盘图标或双击猫咪即可重新打开。存档保留在本机，卸载和覆盖更新都会保留。",6,1074,380,12);
+            L(list,"不保存按键内容。局域网上线时会共享日、周和累计次数。",6,1117,12,Sub);
+            L(list,"老吴的猫  v"+UpdateClient.CurrentVersion,4,1145,11,Sub,false,390,true);
         }
 
         UpdateInfo news;

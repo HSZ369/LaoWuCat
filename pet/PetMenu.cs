@@ -29,6 +29,7 @@ namespace LaoWuCat
         private const string Pointer = "M4,3 L10,22 13,13 22,10Z";
         private const string Dot = "M2,12 L7,12 M12,2 L12,7 M12,17 L12,22 M17,12 L22,12 M8,12 A4,4 0 1 1 16,12 A4,4 0 1 1 8,12Z";
         private const string Spark = "M12,1 Q13,11 23,12 Q13,13 12,23 Q11,13 1,12 Q11,11 12,1Z";
+        private const string Chat = "M6,18 H5 Q2,18 2,15 V7 Q2,4 5,4 H19 Q22,4 22,7 V15 Q22,18 19,18 H12 L6,22 Z M6,10 H18 M6,14 H14";
         private const string Chart = "M4,14 L4,21 M12,9 L12,21 M20,3 L20,21";
 
         internal readonly ContextMenu Menu;
@@ -134,6 +135,7 @@ namespace LaoWuCat
             Divider(Menu);
             Add(Menu,PetChrome.Paw,"AI 对练","单机开打","practice",false);
             Add(Menu,Fish,"局域网对战",data.LanEnabled?"在线好友":"邀请对战","duel",false);
+            Add(Menu,Chat,"好友消息",data.UnreadChatCount>0?data.UnreadChatCount+" 条未读":"局域网私聊","chat",data.UnreadChatCount>0);
             Add(Menu,Chart,"敲键排行榜","日 · 周 · 总","rank",false);
             Add(Menu,Spark,"扭蛋抽奖",data.Tickets+" 张券","draw",false);
             Add(Menu,Gift,"皮肤熔炉","3 合 1","furnace",false);
@@ -165,6 +167,7 @@ namespace LaoWuCat
             Add(Menu,Shirt,"装饰衣橱","试戴 · 搭配","closet",false);
             Add(Menu,PetChrome.Paw,"AI 对练","单机开打","practice",false);
             Add(Menu,Fish,"局域网对战",data.LanEnabled?"在线好友":"邀请对战","duel",false);
+            Add(Menu,Chat,"好友消息",data.UnreadChatCount>0?data.UnreadChatCount+" 条未读":"局域网私聊","chat",data.UnreadChatCount>0);
             Add(Menu,Chart,"敲键排行榜","日 · 周 · 总","rank",false);
             Add(Menu,Spark,"扭蛋抽奖",data.Tickets+" 张券","draw",false);
             Add(Menu,Gift,"皮肤熔炉","3 合 1","furnace",false);

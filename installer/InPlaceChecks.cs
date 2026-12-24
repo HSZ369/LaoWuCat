@@ -203,6 +203,13 @@ internal static class InPlaceChecks
     static void ValidateState(object state, string step)
     {
         long expectedTickets = AutoStart ? 16L : 5L;
+        if (state.GetType().Assembly.GetName().Version >= new Version(8,3,0,0))
+        {
+            bool fromThousandRate = new Version(oldVersion) < new Version("8.3.0");
+            expectedTickets = fromThousandRate ? (AutoStart ? 22L : 9L) : (AutoStart ? 220L : 117L);
+            Verify((long)Member(state, "PriorTicketGap") == (fromThousandRate ? (AutoStart ? 198L : 108L) : 0L),
+                step + " settled past milestones exactly once");
+        }
         Verify((long)Member(state, "Tickets") == expectedTickets &&
             (long)Member(state, "LegacyTicketCredit") == (AutoStart ? 18L : 0L) &&
             (long)Member(state, "Total") == (AutoStart ? 24678L : 12456L) &&

@@ -45,7 +45,7 @@ namespace LaoWuCat
         internal void StopSocial()
         {
             DisconnectLobby();
-            popups.Dispose();
+            ForgetChats();popups.Dispose();
         }
         void PromptNickname()
         {
@@ -67,6 +67,8 @@ namespace LaoWuCat
             presence.Changed+=PresenceChanged;
             presence.Notice+=SocialNote;
             presence.Matched+=PlayFriend;
+            presence.ChatReceived+=ReceiveChat;
+            presence.ChatDelivered+=ConfirmChat;
             RefreshPresence();
         }
         void DisconnectLobby()
@@ -77,6 +79,9 @@ namespace LaoWuCat
             old.Changed-=PresenceChanged;
             old.Notice-=SocialNote;
             old.Matched-=PlayFriend;
+            old.ChatReceived-=ReceiveChat;
+            old.ChatDelivered-=ConfirmChat;
+            DisconnectChats();
             old.Dispose();
         }
         void SignOut()
@@ -125,9 +130,10 @@ namespace LaoWuCat
             // here covers a suspended desktop without replaying a day's alerts.
             if(presence!=null&&!HasInvitation&&!BusyHere&&
                 Leaderboard.ClaimReminder(s,now)){
-                PostponeDuringPlay();host.Save();
+                HoldChat();PostponeDuringPlay();host.Save();
                 popups.ShowRank(MyId,RankRows,OpenRanks);
             }
+            ChatPulse();
             if(ViewingArena&&!modal){
                 UpdateLobbyStatus();
                 if(sub==1)UpdateBoard();
@@ -137,6 +143,7 @@ namespace LaoWuCat
         void PresenceChanged()
         {
             if(host.Closed||presence==null)return;
+            RefreshChatRoster();
             var p=presence;
             var request=p.Incoming;
             if(request==null){
@@ -144,7 +151,7 @@ namespace LaoWuCat
             }else if(BusyHere){
                 p.Answer(false);
             }else if(invitedBy!=request.Id){
-                PostponeDuringPlay();invitedBy=request.Id;
+                HoldChat();PostponeDuringPlay();invitedBy=request.Id;
                 popups.ShowInvite(request,delegate(bool yes){
                     if(host.Closed||presence!=p||p.Incoming==null||p.Incoming.Id!=request.Id)return;
                     p.Answer(yes&&!BusyHere);
@@ -198,7 +205,7 @@ namespace LaoWuCat
                 ClearRematch();return;
             }
             if(rematchPrompt==d||(ViewingArena&&sub==0))return;
-            rematchPrompt=d;
+            HoldChat();rematchPrompt=d;
             var other=new LanPlayer{Id=opponentId,Name=d.Other.Name,Skin=d.Other.Look.Skin,Power=d.Other.Power};
             popups.ShowInvite(other,delegate(bool yes){
                 if(host.Closed||d!=room||rematchPrompt!=d)return;
@@ -221,7 +228,7 @@ namespace LaoWuCat
             Box(c,31,66,68,68,"#FFF5CD",34);
             PetArt(c,27,62,76,s,5,true);
             L(c,named?s.Nickname:"让好友一眼认出你",112,72,16,Ink,true,248);
-            L(c,"对战和敲键排行榜都会显示这个名字",112,102,12,Green);
+            L(c,"私聊、对战和敲键榜都用这个名字",112,102,12,Green);
             L(c,"玩家昵称",21,159,13,Ink,true);
             var length=L(c,"",285,159,12,Sub,false,83);
             length.TextAlignment=TextAlignment.Right;
@@ -242,7 +249,7 @@ namespace LaoWuCat
             Box(c,20,270,352,99,Soft,12);
             I(c,"info",32,282,16,Green);
             L(c,"只在可信的局域网上线",55,280,13,Green,true);
-            Paragraph(c,"同网段可见昵称、猫咪、战力、忙闲和今日、本周、累计敲键次数，不含按键内容。下次启动自动上线，可在对战页下线。",33,303,327,12,Ink);
+            Paragraph(c,"同网段可见名片、战力、忙闲和敲键次数，可收发私聊。不会分享按键内容。下次启动自动上线，可在对战页下线。",33,303,327,12,Ink);
             Action<bool> apply=delegate(bool join){
                 var chosen=Leaderboard.CleanName(name.Text);
                 if(chosen.Length==0){

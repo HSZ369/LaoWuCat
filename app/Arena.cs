@@ -221,7 +221,7 @@ namespace LaoWuCat
         void AttachRoom(LanDuel d)
         {
             room=d;
-            PostponeDuringPlay();popups.HideRank();
+            HoldChat();PostponeDuringPlay();popups.HideRank();
             if(page==5)sub=0;
 #if TEST
             d.TestSpeed=ArenaTestSpeed;

@@ -25,6 +25,7 @@ namespace LaoWuCat
             readonly Canvas surface=new Canvas();
             readonly Point anchor;
             internal readonly Canvas Body;
+            internal DispatcherTimer AutoClose;
             bool queued;
             internal Card(string title,double h)
             {
@@ -84,13 +85,17 @@ namespace LaoWuCat
 #if TEST
         internal Window VisiblePopup {get{return card;}}
 #endif
+        void ClearPopup()
+        {
+            card=null;answer=null;HasRank=false;HasRelease=false;ChatPeerId=null;
+        }
         void Close(bool? result)
         {
             var old=card;
             if(old==null)return;
             var reply=answer;
             // Clear state first. A reply may immediately open the next window.
-            card=null;answer=null;HasRank=false;HasRelease=false;
+            ClearPopup();
             old.Close();
             if(reply!=null&&result.HasValue)reply(result.Value);
         }
@@ -104,15 +109,21 @@ namespace LaoWuCat
                 "关闭",()=>Close(false),null,Sub);
             quit.Content=new Artwork(16,16,16,16,d=>Art.Shape(d,"M3 3 L13 13 M13 3 L3 13",null,Sub,1.7));
             if(reply!=null)quit.ToolTip="关闭并拒绝";
+            // Consecutive messages from one sender refresh the same native
+            // window, without registering another timer or another close hook.
+            if(view.AutoClose!=null){
+                view.AutoClose.Stop();view.AutoClose.Start();
+                return;
+            }
             DispatcherTimer timer=null;
             if(seconds>0){
-                timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(seconds)};
+                timer=view.AutoClose=new DispatcherTimer{Interval=TimeSpan.FromSeconds(seconds)};
                 timer.Tick+=delegate{timer.Stop();if(card==view)Close(null);};
             }
             view.Closed+=delegate{
                 if(timer!=null)timer.Stop();
                 if(view!=card)return;
-                card=null;answer=null;HasRank=false;HasRelease=false;
+                ClearPopup();
                 if(reply!=null)reply(false);
             };
             view.Show();
@@ -149,7 +160,7 @@ namespace LaoWuCat
             var b=new Button{Width=w,Height=h,Focusable=false,IsTabStop=false,Cursor=Cursors.Hand,Template=Template,
                 Content=title,FontWeight=FontWeights.Bold,FontSize=13,Foreground=Art.B(fg),Background=Art.B(bg)??Brushes.Transparent};
             AutomationProperties.SetName(b,title);
-            b.Click+=delegate{if(card==owner)command();};
+            b.Click+=delegate{if(card==owner&&b.Parent==c)command();};
             return At(c,b,x,y);
         }
         static string NameOf(LanPlayer p)
@@ -298,7 +309,7 @@ namespace LaoWuCat
         }
         internal void Message(string text)
         {
-            if(disposed||HasInvite||HasRank||HasRelease||string.IsNullOrWhiteSpace(text))return;
+            if(disposed||HasInvite||HasRank||HasRelease||HasChat||string.IsNullOrWhiteSpace(text))return;
             Close(null);
             card=new Card("联机提醒",72);
             var c=card.Body;

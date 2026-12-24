@@ -40,11 +40,19 @@ namespace LaoWuCat
         internal static void Run(Assembly binary,Type client,string temp,string output,UpdateInfo info)
         {
             Directory.CreateDirectory(output);
-            bool offered=new Version((string)client.GetProperty("CurrentVersion").GetValue(null,null))<new Version(info.Version);
+            var deployed=new Version((string)client.GetProperty("CurrentVersion").GetValue(null,null));
+            bool offered=deployed<new Version(info.Version);
             string prefix=offered?"live-offer-":"live-";
             string profile=Path.Combine(temp,"isolated-ui");
             client.GetField("DataDirectory",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,Path.Combine(profile,"Updates"));
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            // The release popup is an independent Window in 8.2+. Hide the
+            // harness windows before rendering the real notification content.
+            EventManager.RegisterClassHandler(typeof(Window),FrameworkElement.LoadedEvent,
+                new RoutedEventHandler(delegate(object sender,RoutedEventArgs e){
+                    var w=sender as Window;
+                    if(w!=null&&w==e.OriginalSource)w.Opacity=0;
+                }));
             var hostType=binary.GetType("LaoWuCat.Host",true);
             var host=Activator.CreateInstance(hostType,new object[]{profile});
             var state=hostType.GetField("S").GetValue(host);
@@ -59,7 +67,17 @@ namespace LaoWuCat
             app.Startup+=async delegate {
                 try {
                     Check((bool)saved("AutoCheck") && (bool)saved("NewsAlert") && !unread(),"fresh profile checks automatically, notifications enabled");
-                    Check((int)state.GetType().GetField("TicketCost").GetRawConstantValue()==1000,"embedded client awards one ticket per 1000");
+                    // The check may run against the old client's copy as well as the new one.
+                    int rate=deployed<new Version(8,0,2)||deployed>=new Version(8,3,0)?100:1000;
+                    var model=state.GetType();
+                    Check((int)model.GetField("TicketCost").GetRawConstantValue()==rate,
+                        "embedded "+deployed+" client awards one ticket per "+rate);
+                    var sample=Activator.CreateInstance(model);
+                    foreach(long total in new long[]{rate-1,rate,1000,1099,1100}){
+                        model.GetField("Total").SetValue(sample,total);
+                        Check((long)model.GetProperty("Tickets").GetValue(sample,null)==3+total/rate,
+                            "fresh "+deployed+" ticket balance after "+total+" keys");
+                    }
                     Check((int)hostType.GetField("CheckMinutes",BindingFlags.NonPublic|BindingFlags.Static).GetRawConstantValue()==15,"15 minute update interval");
                     Func<Task> fetch=async delegate {
                         type.GetMethod("CheckNews").Invoke(panel,new object[]{false});
@@ -68,6 +86,14 @@ namespace LaoWuCat
                     };
                     await fetch();
                     Check(unread() && (string)saved("AnnouncedNotice")==info.NoticeId && !panel.IsVisible,"signed notice queued while hidden");
+                    if(offered&&deployed>=new Version(8,2,0)){
+                        var popup=app.Windows.OfType<Window>().Single(w=>w.IsVisible&&w!=panel&&w.Title.Contains("发现新版本"));
+                        Check(!popup.ShowActivated&&!popup.ShowInTaskbar&&popup.Topmost&&Children<TextBlock>(popup).Any(t=>t.Text.Contains(info.Version)),
+                            "live independent release popup is non-activating and identifies the new version");
+                        var choices=Children<Button>(popup).Where(b=>b.IsEnabled).Select(b=>AutomationProperties.GetName(b)).ToArray();
+                        Check(new[]{"立即更新","稍后提醒","查看详情"}.All(name=>choices.Contains(name)),"live popup offers update, snooze and details");
+                        Picture(popup,Path.Combine(output,prefix+"popup.png"));
+                    }
                     type.GetMethod("Navigate").Invoke(panel,new object[]{0,0});
                     panel.Show();panel.UpdateLayout();
                     Picture(panel,Path.Combine(output,prefix+"unread.png"));

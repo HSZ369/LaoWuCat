@@ -41,6 +41,8 @@ namespace LaoWuCat
         public string Day="",LastNotice="",LastRelease="";
         public string Nickname="",LastRankSlot="";
         public bool LanEnabled,RankPopups=true;
+        public bool ChatPopups=true,ChatPreview;
+        [ScriptIgnore]internal int UnreadChatCount;
         public Dictionary<string,long> Days=new Dictionary<string,long>();
         public List<Outfit> Looks=new List<Outfit>();
         public List<string> NewItems=new List<string>{"lihua"};
@@ -56,25 +58,33 @@ namespace LaoWuCat
             if(won){if(DuelWins<Int32.MaxValue)DuelWins++;}
             else if(DuelLosses<Int32.MaxValue)DuelLosses++;
         }
-        public const int TicketCost=1000,StartingTickets=3;
-        const int PreviousTicketCost=100;
+        public const int TicketCost=100,StartingTickets=3;
+        const int PriorTicketCost=1000;
         internal const long MaxTotal=999999999999L;
-        // Before 8.0.2 the file stored Total and Draws, but no ticket balance.
-        // A missing credit marks a legacy file. A fresh profile serializes zero.
-        long? ticketCredit;
+        // 8.0.2 through 8.2.0 counted one ticket per thousand. They
+        // recorded a credit for tickets earned before that rule existed.
+        long? ticketCredit,priorTicketGap;
         public long LegacyTicketCredit {
             get {return ticketCredit??0;}
-            set {ticketCredit=Math.Max(0,Math.Min(value,MaxTotal/PreviousTicketCost));}
+            set {ticketCredit=Math.Max(0,Math.Min(value,MaxTotal/TicketCost));}
+        }
+        // Missing only on old saves. New profiles always serialize zero.
+        public long PriorTicketGap {
+            get {return priorTicketGap??0;}
+            set {priorTicketGap=Math.Max(0,Math.Min(value,MaxTotal/TicketCost));}
         }
         internal void PreserveOldTickets()
         {
-            if(ticketCredit.HasValue)return;
-            long previouslyEarned=Total/PreviousTicketCost;
-            LegacyTicketCredit=previouslyEarned-Total/TicketCost;
+            if(priorTicketGap.HasValue)return;
+            // Freeze the difference for completed thousands only. The partial
+            // thousand earns one ticket per hundred, excluding any hundreds
+            // already rewarded under 8.0.1. Direct 8.0.1 saves need no change.
+            long gap=Total/PriorTicketCost*(PriorTicketCost/TicketCost-1);
+            PriorTicketGap=ticketCredit.HasValue?gap-LegacyTicketCredit:0;
         }
         internal long TicketProgress {get{return Total%TicketCost;}}
         internal long UntilTicket {get{return TicketCost-TicketProgress;}}
-        [ScriptIgnore] public long Tickets {get{return Math.Max(0,StartingTickets+LegacyTicketCredit+Total/TicketCost-Draws);}}
+        [ScriptIgnore] public long Tickets {get{return Math.Max(0,StartingTickets+Total/TicketCost-PriorTicketGap-Draws);}}
         public int Qty(string id){int n;return id!=null && Inventory.TryGetValue(id,out n)?Math.Max(0,n):0;}
         public bool HasGift(int n){return n>=0&&n<Catalog.Gifts.Length&&((n<4&&(Gifts&(1<<n))!=0)||Total>=Catalog.Gifts[n].At);}
         public int GiftCount(){return Catalog.Gifts.Count(g=>HasGift(g.Number));}

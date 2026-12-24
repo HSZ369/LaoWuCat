@@ -83,6 +83,7 @@ namespace LaoWuCat
             Pet.OpenGames+=delegate(int g){Open(2,g);};
             Pet.OpenArena+=delegate{Open(5,0);};
             Pet.OpenRanks+=delegate{Panel.OpenRanks(0);};
+            Pet.OpenChats+=Panel.OpenChats;
             Pet.OpenPractice+=Panel.StartPractice;
             Pet.Changed+=delegate{dirty=true;Panel.FromPet();};
             Pet.Quit+=Quit;
@@ -152,6 +153,7 @@ namespace LaoWuCat
                 case "practice":Panel.StartPractice();break;
                 case "duel":Open(5,0);break;
                 case "rank":Panel.OpenRanks(0);break;
+                case "chat":Panel.OpenChats();break;
                 case "draw":Open(2,0);break;
                 case "furnace":Open(2,1);break;
                 case "album":Open(3,0);break;
