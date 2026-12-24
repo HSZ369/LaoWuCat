@@ -6,6 +6,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -457,9 +458,132 @@ namespace LaoWuCat
             return await RequestAsync(client,link,null,offset,count,token).ConfigureAwait(false);
         }
 
+        // Keep the reason when switching routes. A later generic transport
+        // failure should not hide a more specific reply or a bad signature.
+        enum Fault { Network, Service, Timeout, Missing, Rejected, Integrity, Stale, Local }
+        sealed class TransferFailure : IOException
+        {
+            internal readonly Fault Reason;
+            internal TransferFailure(Fault reason,string message,Exception inner=null) : base(message,inner)
+            {
+                Reason=reason;
+            }
+        }
+
+        static string StorageIssue(Exception ex)
+        {
+            for(var e=ex;e!=null;e=e.InnerException){
+                var failure=e as TransferFailure;
+                if(failure!=null)return failure.Reason==Fault.Local?failure.Message:null;
+                if(e is UnauthorizedAccessException||e is System.Security.SecurityException)
+                    return "没有更新目录的写入权限，请联系管理员检查当前账户权限。";
+                if(!(e is IOException)||(e.HResult & unchecked((int)0xffff0000))!=unchecked((int)0x80070000))continue;
+                switch(e.HResult & 0xffff){
+                    case 39: case 112: case 1295:
+                        return "更新目录所在磁盘的可用空间或配额不足，请清理后重试。";
+                    case 5: case 19:
+                        return "更新目录不可写，请联系管理员检查当前账户权限。";
+                    case 32: case 33:
+                        return "更新文件正在被占用，请稍后重试。";
+                }
+            }
+            return null;
+        }
+
+        internal static string DescribeFailure(Exception ex)
+        {
+            if(ex==null)return "无法确认更新状态，请重新检查更新。";
+            var aggregate=ex as AggregateException;
+            if(aggregate!=null){
+                var errors=aggregate.Flatten().InnerExceptions;
+                return DescribeFailure(errors.Count==0?null:errors[0]);
+            }
+            string storage=StorageIssue(ex);
+            if(storage!=null)return storage;
+            if(ex is OperationCanceledException)return "已取消本次更新。";
+            if(ex is TimeoutException)return "连接超时，请在网络稳定后重试。";
+            if(ex is HttpRequestException||ex is WebException||ex is SocketException)
+                return TransportIssue(ex,false).Message;
+            return ex.Message;
+        }
+
+        static TransferFailure TransportIssue(Exception ex,bool expired)
+        {
+            for(var e=ex;e!=null;e=e.InnerException){
+                var web=e as WebException;
+                var socket=e as SocketException;
+                if(e is System.Security.Authentication.AuthenticationException||
+                    (web!=null&&(web.Status==WebExceptionStatus.SecureChannelFailure||web.Status==WebExceptionStatus.TrustFailure)))
+                    return new TransferFailure(Fault.Rejected,"无法验证 HTTPS 连接，请核对系统日期或联系网络管理员。",ex);
+                if(web!=null&&web.Status==WebExceptionStatus.ProxyNameResolutionFailure)
+                    return new TransferFailure(Fault.Rejected,"无法连接系统代理，请联系网络管理员。",ex);
+                if(web!=null&&web.Status==WebExceptionStatus.NameResolutionFailure||
+                    socket!=null&&socket.SocketErrorCode==SocketError.HostNotFound)
+                    return new TransferFailure(Fault.Network,"无法解析更新站域名，请检查网络或联系网络管理员。",ex);
+                if(socket!=null&&socket.SocketErrorCode==SocketError.AccessDenied)
+                    return new TransferFailure(Fault.Rejected,"系统拒绝了网络连接，请联系网络管理员。",ex);
+                if(e is TimeoutException||e is OperationCanceledException||web!=null&&web.Status==WebExceptionStatus.Timeout||
+                    socket!=null&&socket.SocketErrorCode==SocketError.TimedOut)
+                    expired=true;
+            }
+            return expired?new TransferFailure(Fault.Timeout,"连接超时，请在网络稳定后重试。",ex):
+                new TransferFailure(Fault.Network,"无法连接更新服务或下载已中断，请检查网络后重试。",ex);
+        }
+
+        static Exception HttpFailure(int code,bool binary,bool official)
+        {
+            var kind=Fault.Service;
+            string subject=binary?"更新文件":"版本信息";
+            string message;
+            switch(code){
+                case 404: case 410:
+                    kind=Fault.Missing;message="找不到"+subject+"，请重新检查更新，待发布同步后重试。";break;
+                case 401: case 403:
+                    kind=Fault.Rejected;message="更新请求被拒绝，请稍后重试或联系网络管理员。";break;
+                case 407:
+                    kind=Fault.Rejected;message="系统代理要求身份验证，请联系网络管理员。";break;
+                case 408: case 504:
+                    kind=Fault.Timeout;message="更新服务响应超时，请稍后重试。";break;
+                case 429:
+                    message="更新请求过于频繁，请稍后重试。";break;
+                default:
+                    message="更新服务暂时不可用，请稍后重试。";break;
+            }
+            message="HTTP "+code+" · "+message;
+            // Keep the established contract for imported HTTPS channels.
+            if(!official)return new InvalidDataException(message);
+            return new TransferFailure(kind,message);
+        }
+
         private static async Task ReceiveAsync(Uri uri, Stream output, long limit, bool exactSize,
             IProgress<int> progress, CancellationToken cancellation, bool githubRelease = false,
             string accept=null,long offset=-1,long fullSize=0,HttpClient via=null)
+        {
+            // Only binary transfers pinned to the official signed release
+            // support continuation. Never carry a prefix across downloads.
+            bool resumable=via!=null&&exactSize&&output.CanSeek;
+            long initial=resumable?output.Position:0;
+            try {
+                await ReceiveOnceAsync(uri,output,limit,exactSize,progress,cancellation,githubRelease,
+                    accept,offset,fullSize,via).ConfigureAwait(false);
+                return;
+            }catch(TransferFailure ex){
+                cancellation.ThrowIfCancellationRequested();
+                if(!resumable||(ex.Reason!=Fault.Network&&ex.Reason!=Fault.Timeout)||
+                    output.Position<=initial||output.Position-initial>=limit)throw;
+            }
+            // Retry once from the exact byte written. Re-open the original
+            // endpoint to obtain a fresh signed redirect, never a cached URL.
+            long done=output.Position-initial;
+            long from=(offset<0?0:offset)+done;
+            cancellation.ThrowIfCancellationRequested();
+            await ReceiveOnceAsync(uri,output,limit-done,true,new SegmentProgress(progress,done,limit-done,limit),
+                cancellation,githubRelease,accept,from,offset<0?limit:fullSize,via).ConfigureAwait(false);
+        }
+
+        private static async Task ReceiveOnceAsync(Uri uri,Stream output,long limit,bool exactSize,
+            IProgress<int> progress,CancellationToken cancellation,bool githubRelease,
+            string accept,long offset,long fullSize,HttpClient via)
         {
             bool local = Protocol.IsLocal(uri);
             if (uri.Scheme != Uri.UriSchemeHttps && !(local && uri.Scheme == Uri.UriSchemeHttp))
@@ -477,17 +601,20 @@ namespace LaoWuCat
                     using (var response = await OpenAsync(client,uri,githubRelease,accept,offset,limit,token).ConfigureAwait(false))
                     {
                         if (idleSeconds > 0) timeout.CancelAfter(TimeSpan.FromSeconds(idleSeconds));
+                        if(response.StatusCode!=(offset>=0?HttpStatusCode.PartialContent:HttpStatusCode.OK)){
+                            if(offset>=0&&response.StatusCode==HttpStatusCode.OK)
+                                throw new InvalidDataException("服务器不支持分段续传，请在网络稳定后重试。");
+                            throw HttpFailure((int)response.StatusCode,exactSize,via!=null);
+                        }
+                        if(response.Content==null)throw new InvalidDataException("更新服务返回空文件。");
                         if (offset>=0) {
                             var range=response.Content.Headers.ContentRange;
-                            if (response.StatusCode!=HttpStatusCode.PartialContent || range==null ||
+                            if (range==null ||
                                 !String.Equals(range.Unit,"bytes",StringComparison.OrdinalIgnoreCase) ||
                                 range.From!=offset || range.To!=offset+limit-1 || range.Length!=fullSize ||
                                 response.Content.Headers.ContentEncoding.Count!=0)
-                                throw new InvalidDataException("下载服务未返回指定的文件区间。");
+                                throw new InvalidDataException("下载区间校验失败，请重新检查更新。");
                         }
-                        else if (response.StatusCode != HttpStatusCode.OK)
-                            throw new InvalidDataException("更新地址返回 HTTP " + (int)response.StatusCode +
-                                "，请确认文件已上传且可直接访问。");
                         long? size = response.Content.Headers.ContentLength;
                         if (size.HasValue && (size <= 0 || size > limit || (exactSize && size != limit)))
                             throw new InvalidDataException("服务器返回的文件大小不正确。");
@@ -507,7 +634,12 @@ namespace LaoWuCat
                                 if (idleSeconds > 0) timeout.CancelAfter(TimeSpan.FromSeconds(idleSeconds));
                                 total += count;
                                 if (total > limit) throw new InvalidDataException("下载内容超过了允许的大小。");
-                                await output.WriteAsync(buffer, 0, count, token).ConfigureAwait(false);
+                                try { await output.WriteAsync(buffer, 0, count, token).ConfigureAwait(false); }
+                                catch(Exception writeError){
+                                    if(!(writeError is IOException||writeError is UnauthorizedAccessException))throw;
+                                    throw new TransferFailure(Fault.Local,StorageIssue(writeError)??
+                                        "无法写入本机更新目录，请检查磁盘和目录权限。",writeError);
+                                }
                                 int tick = (int)(total * 99 / limit);
                                 if (progress != null && tick > last)
                                 {
@@ -516,8 +648,11 @@ namespace LaoWuCat
                                 }
                             }
                             token.ThrowIfCancellationRequested();
-                            if (total == 0 || (exactSize && total != limit) || (size.HasValue && total != size))
+                            if (total == 0 || (exactSize && total != limit) || (size.HasValue && total != size)){
+                                if(via!=null&&exactSize)
+                                    throw new TransferFailure(Fault.Network,"下载中断，未收到完整的更新文件，请重试。");
                                 throw new InvalidDataException("下载不完整，请稍后重试。");
+                            }
                         }
                     }
                 }
@@ -525,10 +660,11 @@ namespace LaoWuCat
                 {
                     if (cancellation.IsCancellationRequested)
                         throw new OperationCanceledException("已取消本次操作。", ex, cancellation);
-                    if (token.IsCancellationRequested)
-                        throw new IOException("连接超时，请稍后重试。", ex);
-                    if (ex is InvalidDataException || ex is UnauthorizedAccessException) throw;
-                    throw new IOException("无法读取更新，请检查网络、地址和可用磁盘空间。", ex);
+                    if (ex is TransferFailure || ex is InvalidDataException || ex is UnauthorizedAccessException) throw;
+                    if (!token.IsCancellationRequested && !(ex is HttpRequestException||ex is IOException||
+                        ex is WebException||ex is TimeoutException||ex is OperationCanceledException||
+                        ex is SocketException||ex is System.Security.Authentication.AuthenticationException))throw;
+                    throw TransportIssue(ex,token.IsCancellationRequested);
                 }
             }
         }

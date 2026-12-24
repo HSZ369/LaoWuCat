@@ -13,8 +13,9 @@ namespace LaoWuCat
 {
     partial class Desk
     {
-        readonly string[] navNames={"陪伴","衣橱","扭蛋","图鉴","设置"};
-        readonly string[] navIcons={"home","closet","play","gift","settings"};
+        readonly string[] navNames={"陪伴","衣橱","扭蛋","图鉴","设置","对战"};
+        static readonly int[] NavOrder={0,1,2,5,3,4};
+        readonly string[] navIcons={"home","closet","play","gift","settings","duel"};
         TextBlock miniTotal,homeCount,homeAll,homeProgress,homeLevel,drawBalance,drawGap;
         CatVisual homeCat;
         Border homeBar;
@@ -95,6 +96,7 @@ namespace LaoWuCat
             try{
                 if(root!=null){root.IsEnabled=true;}
                 if(restore&&scroller!=null)offset=scroller.VerticalOffset;else if(!restore)offset=0;
+                ResetArenaView();
                 scroller=null;homeCat=null;homeCount=homeAll=miniTotal=homeProgress=homeLevel=drawBalance=drawGap=null;
                 homeBar=null;modal=false;mask=null;pending=false;
                 Frame.Children.Clear();LayoutWindow();
@@ -114,20 +116,23 @@ namespace LaoWuCat
                 Box(root,1,573,442,68,White,22);
                 Box(root,1,573,442,30,White,0);
                 Box(root,1,573,442,1,Faint,0);
-                for(int i=0;i<5;i++){
-                    int k=i;bool on=page==i;
-                    var nav=C(77,56);
-                    if(on)Box(nav,16,1,45,29,Mint,15);
-                    I(nav,navIcons[i],28,5,21,on?Ink:Sub);
-                    L(nav,navNames[i],0,32,12,on?Ink:Sub,on,77,true);
-                    if(i==1&&s.NewItems.Any(id=>Catalog.Find(id)!=null&&Catalog.Find(id).Group!=5)||i==3&&s.NewItems.Any(id=>id.StartsWith("g")))Box(nav,51,4,7,7,Orange,4);
-                    Tile(root,9+87*i,581,nav,navNames[i],()=>Navigate(k),null);
+                for(int pos=0;pos<NavOrder.Length;pos++){
+                    int k=NavOrder[pos];bool on=page==k;
+                    var nav=C(70,56);
+                    if(on)Box(nav,13,1,44,29,Mint,15);
+                    I(nav,navIcons[k],24.5,5,21,on?Ink:Sub);
+                    L(nav,navNames[k],0,32,12,on?Ink:Sub,on,70,true);
+                    bool badge=k==1&&s.NewItems.Any(id=>Catalog.Find(id)!=null&&Catalog.Find(id).Group!=5)
+                        ||k==3&&s.NewItems.Any(id=>id.StartsWith("g"))||k==5&&ArenaLive&&!on;
+                    if(badge)Box(nav,47,4,7,7,Orange,4);
+                    Tile(root,7+72*pos,581,nav,navNames[k],()=>Navigate(k),null);
                 }
                 body=A(root,C(W,H),20,57);
                 switch(page){
                     case 0: HomePage();break;case 1: Closet();break;
                     case 2: Games();break;case 3: Album();break;
                     case 4: if(sub==1)NewsPage();else Settings();break;
+                    case 5: ArenaPage();break;
                 }
             }finally{drawing=false;}
         }
@@ -154,6 +159,7 @@ namespace LaoWuCat
             if(!s.Paused&&homeCat!=null){homeCat.Dress(s,s.Total%2==0?26:27);pawTimer.Stop();pawTimer.Start();}
             if(miniTotal!=null)SetCount(miniTotal,s.Today,96,27);
             if(homeCount!=null)UpdateHome();
+            if(page==5&&!s.Mini)RefreshPower();
             if(page==3&&sub==1&&!modal&&!s.Mini)UpdateJournal();
             if(drawBalance!=null){drawBalance.Text=Short(s.Tickets);drawGap.Text=TicketGap();}
             if((ticket||gift!=null)&&!modal&&!s.Mini){

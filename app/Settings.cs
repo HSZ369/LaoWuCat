@@ -72,7 +72,7 @@ namespace LaoWuCat
         enum UpdateStep { Idle, Downloading, Cancelling, Verifying, Restarting }
         UpdateStep updateStep;
         bool Updating {get{return updateStep!=UpdateStep.Idle;}}
-        bool checking;
+        bool checking,localTransfer,choosingUpdate;
         string netMessage="";
         string updateMessage="";
         bool updateFailed;
@@ -145,17 +145,22 @@ namespace LaoWuCat
             double y=110;
             if(!Updating){
                 string size=(news.SizeBytes/1048576.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture);
-                B(card,16,y,364,41,"立即更新 · "+(compact?"优先增量":size+" MB"),Download,Ink,White,12,14).IsEnabled=!checking;
+                B(card,16,y,228,41,"立即更新 · "+(compact?"优先增量":size+" MB"),Download,Ink,White,12,14).IsEnabled=!checking&&!choosingUpdate;
+                B(card,254,y,126,41,"从文件更新",PickUpdate,Soft,Green,12,13).IsEnabled=!checking&&!choosingUpdate;
             }else{
                 bool canCancel=updateStep==UpdateStep.Downloading;
                 string status=canCancel?TransferText():
-                    updateStep==UpdateStep.Cancelling?"正在取消下载…":
-                    updateStep==UpdateStep.Verifying?"下载完成，正在校验更新…":"校验通过，正在保存进度并重启桌宠…";
+                    updateStep==UpdateStep.Cancelling?"正在取消…":
+                    updateStep==UpdateStep.Verifying?"正在校验更新…":"校验通过，正在保存进度并重启桌宠…";
                 progressLabel=L(card,status,17,y,13,Green,true,canCancel?245:360);
                 progressBar=Bar(card,17,y+29,canCancel?246:362,7,downloadPercent/100.0,Green,Faint);
-                if(canCancel)B(card,279,y,101,40,"取消下载",CancelDownload,Soft,Green,11,12);
+                if(canCancel)B(card,279,y,101,40,localTransfer?"取消导入":"取消下载",CancelDownload,Soft,Green,11,12);
             }
             y+=42;
+            if(!Updating&&!updateFailed){
+                L(card,"已有作者发布的同版本安装包？可直接选文件升级。",17,y+9,12,Sub,false,364);
+                y+=28;
+            }
             if(updateMessage.Length>0){
                 var message=Paragraph(card,updateMessage,17,y+9,362,12,updateFailed?Alert:Sub);
                 message.Measure(new Size(362,double.PositiveInfinity));
@@ -195,7 +200,7 @@ namespace LaoWuCat
         }
         public async void CheckNews(bool manual)
         {
-            if(checking||Updating||!UpdateClient.IsConfigured||stop.IsCancellationRequested)return;
+            if(checking||Updating||choosingUpdate||!UpdateClient.IsConfigured||stop.IsCancellationRequested)return;
             checking=true;netMessage="正在检查…";if(SeeingNews)Build(true);
             try{
                 var next=await UpdateClient.CheckAsync(stop.Token);
@@ -210,7 +215,8 @@ namespace LaoWuCat
                     s.AnnouncedNotice=news.NoticeId;s.AnnouncedRelease=news.ReleaseId;host.Save();
                 }
             }catch(OperationCanceledException){netMessage="检查超时，稍后可以重试。";}
-            catch(Exception ex){netMessage="检查未完成。"+ex.Message;}
+            catch(Exception ex){netMessage="检查未完成。"+UpdateClient.DescribeFailure(ex);
+                if(news==null||!news.HasUpdate)netMessage+=" 若一直无法联网，也可以使用作者提供的新版安装包覆盖升级，保留本机存档。";}
             finally{checking=false;if(!host.Closed&&SeeingNews)Build(true);else if(!host.Closed&&Unread&&IsVisible)FromPet();}
         }
         void CancelDownload()
@@ -220,15 +226,40 @@ namespace LaoWuCat
             transfer.Cancel();
             if(!host.Closed&&SeeingNews)Build(true);
         }
-        async void Download()
+        bool MayUpdate()
         {
-            if(news==null||!news.HasUpdate||Updating||checking||host.Closed||stop.IsCancellationRequested)return;
+            if(news==null||!news.HasUpdate||Updating||checking||choosingUpdate||host.Closed||stop.IsCancellationRequested)return false;
+            if(ArenaLive){Toast("房间仍在使用，请先到「对战」离开房间再更新。");return false;}
+            return true;
+        }
+        void PickUpdate()
+        {
+            if(!MayUpdate())return;
+            string selected=null;
+            choosingUpdate=true;
+            try{
+                var pick=new Microsoft.Win32.OpenFileDialog{
+                    Title="选择作者发布的 v"+news.Version+" 更新文件",
+                    Filter=news.DeltaSize>0?"完整安装包或增量文件|*.exe;*.lwdelta":"完整安装包|*.exe",
+                    CheckFileExists=true,Multiselect=false,DereferenceLinks=false,RestoreDirectory=true
+                };
+                if(pick.ShowDialog(this)==true)selected=pick.FileName;
+            }catch(Exception){Toast("无法打开文件选择窗口，请重试。");}
+            finally{choosingUpdate=false;}
+            if(selected!=null)RunUpdate(selected);
+        }
+        void Download(){RunUpdate(null);}
+        async void RunUpdate(string selected)
+        {
+            if(!MayUpdate())return;
+            localTransfer=selected!=null;
+            bool retry=updateFailed&&!localTransfer;
             // Cancel just this transfer. Cancelling must leave future checks and
             // retries available, whereas exiting the app must stop both.
             using(var request=CancellationTokenSource.CreateLinkedTokenSource(stop.Token)){
                 transfer=request;
                 updateStep=UpdateStep.Downloading;
-                downloadPercent=0;downloadRoute="";updateMessage="";updateFailed=false;
+                downloadPercent=0;downloadRoute=localTransfer?"正在导入本机文件":retry?"正在确认最新版本":"";updateMessage="";updateFailed=false;
                 try{
                     if(SeeingNews)Build();
                     var progress=new Progress<int>(p=>{
@@ -246,7 +277,22 @@ namespace LaoWuCat
                             progressLabel.Text=label+"…";progressBar.Width=0;
                         }
                     });
-                    string downloaded=await UpdateClient.DownloadWithStatusAsync(news,progress,request.Token,route);
+                    if(retry){
+                        var latest=await UpdateClient.RefreshRetryAsync(news,request.Token);
+                        request.Token.ThrowIfCancellationRequested();
+                        if(host.Closed)return;
+                        bool newer=latest.ReleaseId!=news.ReleaseId;
+                        news=latest;
+                        if(newer){
+                            updateMessage="发现更新的版本，请确认后点击「立即更新」。";
+                            netMessage="已刷新到 v"+news.Version+"。";
+                            if(SeeingNews)MarkRead();else host.Alert("老吴的猫 · 版本已刷新",netMessage);
+                            return;
+                        }
+                        downloadRoute="";
+                    }
+                    string downloaded=localTransfer?await UpdateClient.ImportUpdateAsync(news,selected,progress,request.Token):
+                        await UpdateClient.DownloadWithStatusAsync(news,progress,request.Token,route);
                     request.Token.ThrowIfCancellationRequested();
                     if(host.Closed||stop.IsCancellationRequested)return;
                     updateStep=UpdateStep.Verifying;downloadPercent=100;
@@ -269,18 +315,19 @@ namespace LaoWuCat
                 }catch(Exception ex){
                     if(host.Closed||stop.IsCancellationRequested)return;
                     if(request.IsCancellationRequested){
-                        updateMessage="已取消下载，仍在使用当前版本。";
+                        updateMessage=localTransfer?"已取消导入，仍在使用当前版本。":"已取消下载，仍在使用当前版本。";
                     }else{
                         updateFailed=true;
-                        string reason=ex is OperationCanceledException?"连接超时。":ex.Message;
-                        updateMessage="更新未完成。"+reason+" 点击「立即更新」即可在这里重试。";
+                        string reason=ex is OperationCanceledException?"连接超时，请重试。":UpdateClient.DescribeFailure(ex);
+                        updateMessage="更新未完成。"+reason+(localTransfer?" 请重新选择文件或在线更新。":
+                            updateStep==UpdateStep.Downloading?" 重试时会刷新版本。也可选「从文件更新」导入同版本安装包。":"");
                         if(!SeeingNews){
                             if(IsVisible)Toast("更新未完成，可到「版本与公告」重试。");
                             else host.Alert("老吴的猫 · 更新未完成","点击打开「版本与公告」即可重试。");
                         }
                     }
                 }finally{
-                    transfer=null;updateStep=UpdateStep.Idle;
+                    transfer=null;localTransfer=false;updateStep=UpdateStep.Idle;
                     progressLabel=null;progressBar=null;
                     if(!host.Closed&&!stop.IsCancellationRequested&&SeeingNews)Build(true);
                 }

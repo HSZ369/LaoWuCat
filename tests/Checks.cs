@@ -82,6 +82,11 @@ namespace LaoWuCat
                 if(args.Contains("fit"))ReviewFit(false);
                 if(args.Contains("grid"))ReviewFit(true);
                 if(args.Contains("skins"))VerifySkins();
+                if(args.Contains("battle"))BattleRuleTests();
+                if(args.Contains("transport"))LanTransportTests();
+                if(args.Contains("duel"))DuelTests();
+                if(args.Contains("arena"))ArenaFlow();
+                if(args.Contains("offline"))OfflineChecks(args[Array.IndexOf(args,"offline")+1]);
             }
             catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}
         }

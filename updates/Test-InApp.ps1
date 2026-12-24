@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param([switch]$PreviousMigration)
-$from=if($PreviousMigration){'8.0.2'}else{'8.0.5'}
-$to=if($PreviousMigration){'8.0.3'}else{'8.0.6'}
+$from=if($PreviousMigration){'8.0.2'}else{'8.0.6'}
+$to=if($PreviousMigration){'8.0.3'}else{'8.1.0'}
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
 $scratch=Join-Path $PSScriptRoot 'scratch'
@@ -52,12 +52,15 @@ using System.Reflection;
             try{$inputStream.CopyTo($outputStream)}finally{$inputStream.Dispose();$outputStream.Dispose()}
         }
     }
-    foreach ($scenario in @('success','restore','save')) {
+    foreach ($scenario in @('success','restore','save','local')) {
         $homePath=Join-Path $session $scenario
         [void][IO.Directory]::CreateDirectory($homePath)
         Copy-Item -LiteralPath $old,$oldRemove -Destination $homePath
         [IO.File]::WriteAllText((Join-Path $homePath 'TEST-ONLY'),$id)
         $expected="--updated $to"
+        if ($scenario -eq 'local') {
+            [IO.File]::WriteAllText((Join-Path $homePath 'simulate-offline'),'test')
+        }
         if ($scenario -eq 'save') {
             [IO.File]::WriteAllText((Join-Path $homePath 'simulate-save-failure'),'test')
         }
@@ -82,7 +85,7 @@ using System.Reflection;
         Start-Sleep -Milliseconds 1050
         $leftovers=Get-ChildItem -LiteralPath $homePath -Force -File | Where-Object {$_.Extension -in @('.tmp','.bak')}
         if ($leftovers) {throw 'Staging files remain.'}
-        if ($scenario -eq 'success' -and (Get-ChildItem -LiteralPath (Join-Path $homePath 'Updates') -Filter '*.lwupdate' -Recurse -File)) {throw 'Package cache not removed.'}
+        if ($scenario -in @('success','local') -and (Get-ChildItem -LiteralPath (Join-Path $homePath 'Updates') -Filter '*.lwupdate' -Recurse -File)) {throw 'Package cache not removed.'}
         if ((Get-ChildItem -LiteralPath (Join-Path $homePath 'Updates') -Filter '*.exe' -Recurse -File)) {throw 'Worker not removed.'}
         Write-Host "PASS $scenario clean-up"
     }

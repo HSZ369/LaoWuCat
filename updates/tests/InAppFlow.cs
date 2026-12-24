@@ -54,7 +54,7 @@ namespace LaoWuCat
         const string SourceVersion="8.0.2",TargetVersion="8.0.3";
         static readonly bool WithStarter=false;
 #else
-        const string SourceVersion="8.0.5",TargetVersion="8.0.6";
+        const string SourceVersion="8.0.6",TargetVersion="8.1.0";
         static readonly bool WithStarter=true;
 #endif
         static void SeedLegacy(PetState state)
@@ -212,10 +212,15 @@ namespace LaoWuCat
                         for(int i=0;i<19;i++)host.S.Press(DateTime.Today);
                         string blockedPath=SavePath+".new";
                         if(saveBlocked)Directory.CreateDirectory(blockedPath);
-                        click("立即更新");
-                        for(int i=0;i<110 && !Checks.Elements<TextBlock>(panel).Any(t=>t.Text.Contains("下载  49%")||t.Text.Contains("下载  50%"));i++)await Task.Delay(20);
+                        bool offline=File.Exists(Marker("simulate-offline"));
+                        if(offline){
+                            listener.Stop();
+                            panel.TestInstallFile(Path.Combine(site,info.FileName));
+                            Must(downloads==1,"local data after network disconnected");
+                        }else click("立即更新");
+                        for(int i=0;!offline && i<110 && !Checks.Elements<TextBlock>(panel).Any(t=>t.Text.Contains("下载  49%")||t.Text.Contains("下载  50%"));i++)await Task.Delay(20);
                         panel.DeskTestShot("update-progress");
-                        Must(downloads==2,"retry requested just once");
+                        if(!offline)Must(downloads==2,"retry requested just once");
                         if(saveBlocked){
                             for(int i=0;i<300 && find("立即更新")==null;i++)await Task.Delay(40);
                             Must(!host.Closed && !host.SaveForUpdate() && find("立即更新")!=null &&

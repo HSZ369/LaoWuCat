@@ -1,7 +1,7 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-only
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version='8.0.6',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version='8.1.0',
     [string]$SourceFile,
     [switch]$Test,
     [switch]$AppOnly,
@@ -20,7 +20,7 @@ try {
     $setup=Join-Path $PWD "output\发给用户\$setupName"
     $buildDir=Join-Path $PWD 'work'
     if (!(Test-Path -LiteralPath 'assets\app.ico') -or !(Test-Path -LiteralPath 'assets\breeds\orange.png')) {
-        throw 'Missing artwork. Use Restore-Assets.ps1 -InstallerPath <official setup 8.0.6> or provide your own artwork. See assets/README.md.'
+        throw 'Missing artwork. Use Restore-Assets.ps1 -InstallerPath <official setup 8.1.0> or provide your own artwork. See assets/README.md.'
     }
     # Do not overwrite an existing installer, including a signed reference build.
     if (!$Test -and !$ClientTest -and !$AppOnly -and (Test-Path -LiteralPath $setup)) {

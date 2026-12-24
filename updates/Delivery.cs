@@ -19,6 +19,7 @@ namespace LaoWuCat
         {
             internal SignedPayload Payload;
             internal byte[] Bytes;
+            internal TransferFailure Error;
         }
         static async Task<FeedResult> TryFeedAsync(HttpClient client,string url,SignedPayload previous,
             CancellationToken token)
@@ -29,12 +30,19 @@ namespace LaoWuCat
                         false,url==Protocol.ApiFeed?GitRaw:null,-1,0,client).ConfigureAwait(false);
                     byte[] bytes=stream.ToArray();
                     var signed=Protocol.Verify(bytes,Protocol.FeedKind,Protocol.PublicFeed);
-                    if(previous!=null)Protocol.RejectRollback(previous,signed);
+                    if(previous!=null){
+                        try{Protocol.RejectRollback(previous,signed);}
+                        catch(InvalidDataException ex){
+                            if(signed.Issued>=previous.Issued&&signed.Version==previous.Version)throw;
+                            throw new TransferFailure(Fault.Stale,"服务器仍返回旧版清单，请稍后重新检查更新。",ex);
+                        }
+                    }
                     return new FeedResult{Payload=signed,Bytes=bytes};
                 }
             } catch(Exception ex) {
-                if(!Recoverable(ex)&&!(ex is OperationCanceledException))throw;
-                return null;
+                if(ex is OperationCanceledException&&token.IsCancellationRequested)return new FeedResult();
+                if(!Recoverable(ex))throw;
+                return new FeedResult{Error=PreferFailure(null,ex)};
             }
         }
         internal static async Task<byte[]> BestFeedAsync(HttpClient client,SignedPayload previous,
@@ -49,15 +57,16 @@ namespace LaoWuCat
                 first=await done.ConfigureAwait(false);
                 // Wait briefly for the other CDN edge, which may already
                 // have a newer notice. A slow route cannot block a good one.
-                if(first!=null)pair.CancelAfter(TimeSpan.FromMilliseconds(1250));
+                if(first.Payload!=null)pair.CancelAfter(TimeSpan.FromMilliseconds(1250));
                 second=await (done==pages?raw:pages).ConfigureAwait(false);
             }
             cancellation.ThrowIfCancellationRequested();
-            var best=first==null||second!=null&&second.Payload.Issued>first.Payload.Issued?second:first;
+            var best=first.Payload==null||second.Payload!=null&&second.Payload.Issued>first.Payload.Issued?second:first;
             // Avoid spending shared anonymous API quota on normal polling.
-            if(best==null)best=await TryFeedAsync(client,Protocol.ApiFeed,previous,cancellation).ConfigureAwait(false);
+            if(best.Payload==null)best=await TryFeedAsync(client,Protocol.ApiFeed,previous,cancellation).ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
-            if(best==null)throw new IOException("三个更新地址均未返回有效的签名清单，请稍后再试。");
+            if(best.Payload==null)throw PreferFailure(PreferFailure(first.Error,second.Error),best.Error)??
+                new IOException("未取得可验证的版本信息，请稍后重新检查更新。");
             return best.Bytes;
         }
 
@@ -104,7 +113,7 @@ namespace LaoWuCat
                     throw new InvalidDataException("发行附件与已签名的清单不一致。");
                 id=asset.id;
             }
-            if(id==0)throw new InvalidDataException("此版本缺少安装包。");
+            if(id==0)throw new TransferFailure(Fault.Missing,"此版本缺少安装包，请稍后重新检查更新。");
             return new Uri(Protocol.ApiRepo+"/releases/assets/"+id.ToString(CultureInfo.InvariantCulture));
         }
         static async Task<Uri> LocateAsync(HttpClient client,UpdateInfo info,CancellationToken token)
@@ -118,7 +127,16 @@ namespace LaoWuCat
         }
         static bool Recoverable(Exception ex)
         {
-            return ex is IOException||ex is InvalidDataException||ex is HttpRequestException;
+            // Another route cannot solve a full disk or a locked file.
+            return StorageIssue(ex)==null&&(ex is IOException||ex is InvalidDataException||ex is HttpRequestException);
+        }
+        static TransferFailure PreferFailure(TransferFailure previous,Exception ex)
+        {
+            if(ex==null)return previous;
+            var issue=ex as TransferFailure;
+            if(issue==null)issue=ex is InvalidDataException?
+                new TransferFailure(Fault.Integrity,ex.Message,ex):TransportIssue(ex,false);
+            return previous!=null&&previous.Reason>issue.Reason?previous:issue;
         }
         sealed class SegmentProgress:IProgress<int>
         {
@@ -144,7 +162,8 @@ namespace LaoWuCat
             var file=new Uri(new Uri(origin),Protocol.DeltaName+"?v="+info.Version);
             await ReceiveAsync(file,segment,info.DeltaSize,true,progress,token,false,null,-1,0,client).ConfigureAwait(false);
             segment.Position=0;
-            if(Protocol.Hash(segment)!=info.DeltaSha256)throw new InvalidDataException("增量文件校验失败。");
+            if(Protocol.Hash(segment)!=info.DeltaSha256)
+                throw new TransferFailure(Fault.Integrity,"增量文件校验失败，请重新检查更新。");
             segment.Position=0;
         }
         internal static async Task VerifyPublishedDeltaAsync(UpdateInfo info,CancellationToken token)
@@ -171,6 +190,13 @@ namespace LaoWuCat
             await ReceiveAsync(url,output,after,true,new SegmentProgress(progress,before,after,info.ChangeBytes),
                 token,true,media,info.SizeBytes-after,info.SizeBytes,client).ConfigureAwait(false);
         }
+        static void VerifyTransfer(Stream output,UpdateInfo info)
+        {
+            output.Flush();
+            output.Position=0;
+            try { VerifyPackage(output,info); }
+            catch(InvalidDataException ex){throw new TransferFailure(Fault.Integrity,ex.Message,ex);}
+        }
         internal static async Task ReceiveReleaseAsync(HttpClient client,UpdateInfo info,Stream output,string installed,
             IProgress<int> progress,IProgress<string> status,CancellationToken token)
         {
@@ -180,6 +206,7 @@ namespace LaoWuCat
             Uri web=Protocol.PackageUri(Protocol.PublicFeed,info.Version);
             Stream source=null;
             AtlasBlock block=null;
+            TransferFailure failure=null;
             try {
                 if(info.AtlasSize>0&&!String.IsNullOrEmpty(installed)){
                     Report(status,"正在核对本机素材");
@@ -204,21 +231,27 @@ namespace LaoWuCat
                                 token.ThrowIfCancellationRequested();
                                 output.SetLength(0);output.Position=0;
                                 block.Expand(segment,info,source,output,token);
-                                output.Flush();output.Position=0;
-                                VerifyPackage(output,info);
+                                VerifyTransfer(output,info);
                                 return;
                             }
                         } catch(Exception ex) {
                             token.ThrowIfCancellationRequested();
                             if(!Recoverable(ex))throw;
+                            var reason=ex as TransferFailure;
+                            if(reason!=null&&reason.Reason==Fault.Integrity)failure=reason;
                         }
                     }
                 }
                 Uri api=null;
                 Report(status,"正在连接更新服务");
                 try { api=await LocateAsync(client,info,token).ConfigureAwait(false); }
-                catch(Exception ex){ if(!Recoverable(ex))throw; }
-                Exception failure=null;
+                catch(Exception ex){
+                    if(!Recoverable(ex))throw;
+                    // A missing tag may explain a stale notification. API-only
+                    // quota and metadata errors must not mask a web download error.
+                    var reason=ex as TransferFailure;
+                    if(reason!=null&&reason.Reason==Fault.Missing)failure=PreferFailure(failure,reason);
+                }
                 // Both official paths can supply ranges. If the installed
                 // atlas differs, skip the optimization and fetch the full file.
                 for(int mode=block==null?1:0;mode<=1;mode++){
@@ -236,17 +269,20 @@ namespace LaoWuCat
                             else await ReceiveAsync(url,output,info.SizeBytes,true,progress,token,true,
                                 url==api?Octets:null,-1,0,client).ConfigureAwait(false);
                             token.ThrowIfCancellationRequested();
-                            output.Flush();output.Position=0;
-                            VerifyPackage(output,info);
+                            VerifyTransfer(output,info);
                             return;
                         }catch(Exception ex){
                             token.ThrowIfCancellationRequested();
                             if(!Recoverable(ex))throw;
-                            failure=ex;
+                            // Unsupported ranges are expected on some CDNs.
+                            // Report the full-transfer error, not that fallback.
+                            var reason=ex as TransferFailure;
+                            if(mode==1||reason!=null&&reason.Reason==Fault.Integrity)
+                                failure=PreferFailure(failure,ex);
                         }
                     }
                 }
-                throw new IOException("暂时无法取得完整的已验证更新，原版本已保留。",failure);
+                throw failure??new IOException("无法下载更新，请重新检查更新。");
             }finally{if(source!=null)source.Dispose();}
         }
     }

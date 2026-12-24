@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,6 +31,14 @@ namespace LaoWuCat
         {
             try { action(); } catch(T) { Check(true,name);return; }
             Check(false,name);
+        }
+        static string Reason(Action action)
+        {
+            try{action();}
+            catch(IOException error){return UpdateClient.DescribeFailure(error);}
+            catch(InvalidDataException error){return UpdateClient.DescribeFailure(error);}
+            catch(UnauthorizedAccessException error){return UpdateClient.DescribeFailure(error);}
+            throw new Exception("Expected unsuccessful transfer.");
         }
         sealed class Status : IProgress<string>
         {
@@ -76,16 +85,52 @@ namespace LaoWuCat
             return Encode(new JavaScriptSerializer().Serialize(new{tag_name=tag??"v"+info.Version,draft=draft,
                 prerelease=pre,assets=duplicate?new[]{file,file}:new[]{file}}));
         }
-        static HttpResponseMessage Range(HttpRequestMessage r,bool corrupt=false,bool wrongRange=false)
+        static HttpResponseMessage Range(HttpRequestMessage r,bool corrupt=false,bool wrongRange=false,byte[] payload=null)
         {
+            payload=payload??bytes;
             var asked=r.Headers.Range.Ranges.Single();
             int start=(int)asked.From.Value,end=(int)asked.To.Value;
             byte[] part=new byte[end-start+1];
-            Buffer.BlockCopy(bytes,start,part,0,part.Length);
+            Buffer.BlockCopy(payload,start,part,0,part.Length);
             if(corrupt)part[0]^=1;
             var res=Reply(part,206);
-            res.Content.Headers.ContentRange=new ContentRangeHeaderValue(start,end,bytes.Length+(wrongRange?1:0));
+            res.Content.Headers.ContentRange=new ContentRangeHeaderValue(start,end,payload.Length+(wrongRange?1:0));
             return res;
+        }
+        sealed class Interrupted : MemoryStream
+        {
+            readonly Exception error;
+            readonly CancellationTokenSource cancel;
+            internal Interrupted(byte[] data,int offset,int delivered,Exception failure,CancellationTokenSource stop)
+                :base(data,offset,delivered,false){error=failure;cancel=stop;}
+            public override Task<int> ReadAsync(byte[] buffer,int offset,int count,CancellationToken token)
+            {
+                if(Position==Length){
+                    if(cancel!=null)cancel.Cancel();
+                    token.ThrowIfCancellationRequested();
+                    if(error!=null)throw error;
+                }
+                return base.ReadAsync(buffer,offset,count,token);
+            }
+        }
+        static HttpResponseMessage Cut(byte[] data,int delivered,Exception error=null,
+            CancellationTokenSource stop=null,int from=0,int count=0)
+        {
+            var status=count==0?HttpStatusCode.OK:HttpStatusCode.PartialContent;
+            var msg=new HttpResponseMessage(status);
+            msg.Content=new StreamContent(new Interrupted(data,from,delivered,error,stop));
+            msg.Content.Headers.ContentLength=count==0?data.Length:count;
+            if(count>0)msg.Content.Headers.ContentRange=new ContentRangeHeaderValue(from,from+count-1,data.Length);
+            return msg;
+        }
+        sealed class WriteDenied : MemoryStream
+        {
+            readonly Exception error;
+            internal WriteDenied(Exception failure){error=failure;}
+            public override Task WriteAsync(byte[] buffer,int offset,int count,CancellationToken token)
+            {
+                throw error;
+            }
         }
         static HttpResponseMessage Redirect(bool valid)
         {
@@ -101,6 +146,120 @@ namespace LaoWuCat
                 UpdateClient.ReceiveReleaseAsync(client,info,stream,path,ticks,label,token).GetAwaiter().GetResult();
                 stream.Position=0;UpdateClient.VerifyPackage(stream,info);
             }
+        }
+        static void InterruptedTransfers(byte[] delta)
+        {
+            Func<HttpRequestMessage,bool> tag=r=>r.RequestUri.AbsolutePath.Contains("/releases/tags/");
+            Func<HttpRequestMessage,bool> api=r=>r.RequestUri.Host=="api.github.com";
+            const int received=1731;
+            var compact=new Fake{Serve=r=>{
+                if(r.Headers.Range==null)return Cut(delta,received);
+                Check(r.Headers.Range.ToString()=="bytes="+received+"-"+(delta.Length-1),"delta resume requests only missing bytes");
+                return Range(r,payload:delta);
+            }};
+            Fetch(compact,installed);
+            Check(compact.Hits.Count==2&&compact.Hits.Distinct().Count()==1,"static delta resumes on the same pinned host");
+
+            var complete=new Fake{Serve=r=>{
+                if(tag(r))return Reply(Metadata());
+                if(api(r))return Redirect(true);
+                if(r.Headers.Range==null)return Cut(bytes,received,new IOException("reset by peer"));
+                Check(r.Headers.Range.ToString()=="bytes="+received+"-"+(bytes.Length-1),"full file continues at exact local position");
+                return Range(r);
+            }};
+            var ticks=new ProgressRecorder();
+            Fetch(complete,null,null,ticks);
+            Check(complete.Hits.Count==5&&complete.Hits.Count(h=>h.EndsWith("/assets/375"))==2&&
+                ticks.Ticks.Count>2&&ticks.Ticks.Last()==99&&ticks.Ticks.SequenceEqual(ticks.Ticks.OrderBy(x=>x)),
+                "dropped attachment refreshes pinned redirect, preserves progress and verifies full file");
+
+            int start=(int)(info.AtlasOffset+info.AtlasSize);
+            int suffix=bytes.Length-start;
+            var split=new Fake{Serve=r=>{
+                if(tag(r))return Reply(Metadata());
+                if(!api(r))return Error();
+                var range=r.Headers.Range.Ranges.Single();
+                if(range.From==0)return Cut(bytes,received,new TimeoutException(),null,0,(int)info.AtlasOffset);
+                if(range.From==start)return Cut(bytes,received,null,null,start,suffix);
+                if(range.From!=received&&range.From!=start+received)throw new Exception("Wrong segment continuation.");
+                return Range(r);
+            }};
+            Fetch(split,installed);
+            Check(split.Hits.Count==7,"timeout and EOF on separate ranges recover around reused local atlas");
+
+            foreach(string scenario in new[]{"ignored","wrong","damaged","interrupted"}){
+                var fallback=new Fake{Serve=r=>{
+                    if(tag(r))return Reply(Metadata());
+                    if(!api(r))return Reply(bytes);
+                    if(r.Headers.Range==null)return Cut(bytes,received);
+                    if(scenario=="ignored")return Reply(bytes);
+                    if(scenario=="interrupted")return Cut(bytes,received,null,null,received,bytes.Length-received);
+                    return Range(r,scenario=="damaged",scenario=="wrong");
+                }};
+                Fetch(fallback,null);
+                Check(fallback.Hits.Count==4&&fallback.Hits.Last().StartsWith(Protocol.Repo+"/"),
+                    "single bounded retry, no unsafe splicing after "+scenario+" continuation");
+            }
+            using(var cts=new CancellationTokenSource()){
+                var cancelled=new Fake{Serve=r=>tag(r)?Reply(Metadata()):Cut(bytes,received,null,cts)};
+                Fails<OperationCanceledException>(()=>Fetch(cancelled,null,null,null,cts.Token),"cancel after partial body");
+                Check(cancelled.Hits.Count==2,"cancel suppresses both continuation and fallback");
+            }
+        }
+        static void FailureMessages()
+        {
+            Func<HttpRequestMessage,bool> tag=r=>r.RequestUri.AbsolutePath.Contains("/releases/tags/");
+            foreach(int code in new[]{403,404,407,410,429,503}){
+                var failure=new Fake{Serve=r=>tag(r)?Reply(Metadata()):Reply(new byte[0],code)};
+                string reason=Reason(()=>Fetch(failure,null));
+                Check(reason.Contains("HTTP "+code)&&
+                    (code!=404&&code!=410||reason.Contains("检查更新")),"actionable HTTP "+code);
+            }
+            var offline=new Fake{Serve=r=>{throw new HttpRequestException("unavailable");}};
+            Check(Reason(()=>Fetch(offline,null)).Contains("网络"),"offline diagnostics without disk speculation");
+            var timeout=new Fake{Serve=r=>{throw new TaskCanceledException("HTTP timeout");}};
+            Check(Reason(()=>Fetch(timeout,null)).Contains("超时"),"transport timeout separate from user cancellation");
+            var proxy=new Fake{Serve=r=>{throw new HttpRequestException("Proxy",new WebException("failed",WebExceptionStatus.ProxyNameResolutionFailure));}};
+            Check(Reason(()=>Fetch(proxy,null)).Contains("系统代理"),"proxy unavailable on work network");
+            var certificate=new Fake{Serve=r=>{throw new HttpRequestException("TLS",new WebException("failed",WebExceptionStatus.TrustFailure));}};
+            Check(Reason(()=>Fetch(certificate,null)).Contains("HTTPS"),"TLS verification failure remains explicit");
+            var dns=new Fake{Serve=r=>{throw new HttpRequestException("DNS",new WebException("failed",WebExceptionStatus.NameResolutionFailure));}};
+            Check(Reason(()=>Fetch(dns,null)).Contains("域名"),"DNS resolution error distinguished from missing release");
+            var denied=new Fake{Serve=r=>{throw new IOException("connection refused",new SocketException((int)SocketError.AccessDenied));}};
+            Check(Reason(()=>Fetch(denied,null)).Contains("拒绝了网络"),"socket permission error is not a local storage error");
+            var timedOut=new Fake{Serve=r=>{throw new HttpRequestException("TCP",new SocketException((int)SocketError.TimedOut));}};
+            Check(Reason(()=>Fetch(timedOut,null)).Contains("超时"),"Windows socket timeout before idle deadline");
+            var empty=new Fake{Serve=r=>{
+                if(tag(r))return Reply(Encode(new JavaScriptSerializer().Serialize(new{
+                    tag_name="v"+info.Version,draft=false,prerelease=false,assets=new object[0]})));
+                throw new TimeoutException();
+            }};
+            Check(Reason(()=>Fetch(empty,null)).Contains("缺少安装包"),"missing release asset survives timed-out web fallback");
+            var brokenDelta=new Fake{Serve=r=>{
+                if(r.RequestUri.AbsolutePath.EndsWith(Protocol.DeltaName))return Reply(new byte[info.DeltaSize]);
+                throw new HttpRequestException();
+            }};
+            Check(Reason(()=>Fetch(brokenDelta,installed)).Contains("增量文件校验失败"),
+                "signed delta digest mismatch survives other route outages");
+            var badDigest=new Fake{Serve=r=>{
+                if(tag(r))return Reply(Metadata());
+                if(r.RequestUri.Host=="api.github.com")return Reply(new byte[bytes.Length]);
+                throw new HttpRequestException("offline");
+            }};
+            Check(Reason(()=>Fetch(badDigest,null)).Contains("摘要"),"later outage does not conceal failed signed digest");
+            foreach(var error in new Exception[]{new IOException("disk full",unchecked((int)0x80070070)),
+                new IOException("handle full",unchecked((int)0x80070027)),new UnauthorizedAccessException()}){
+                var blocked=new Fake{Serve=r=>tag(r)?Reply(Metadata()):Reply(bytes)};
+                using(var client=new HttpClient(blocked))
+                using(var output=new WriteDenied(error)){
+                    string why=Reason(()=>UpdateClient.ReceiveReleaseAsync(client,info,output,null,null,null,None).GetAwaiter().GetResult());
+                    Check(blocked.Hits.Count==2&&why.Contains(error is UnauthorizedAccessException?"权限":"磁盘"),
+                        "local error stops route retries "+error.Message);
+                }
+            }
+            Check(UpdateClient.DescribeFailure(new AggregateException(new IOException("locked",unchecked((int)0x80070020)))).Contains("占用"),
+                "locked update target distinct from low disk space");
+            Check(UpdateClient.DescribeFailure(new OperationCanceledException()).Contains("取消"),"manual cancellation is not a timeout");
         }
         internal static int Run(RSA key,string root)
         {
@@ -136,6 +295,8 @@ namespace LaoWuCat
             Check(Read(damaged).SequenceEqual(latest)&&damaged.ApiCalls==0,"ignore damaged primary feed");
             var stale=new Fake{Serve=r=>Reply(r.RequestUri.AbsoluteUri==Protocol.ApiFeed?latest:old)};
             Check(Read(stale,feed).SequenceEqual(latest)&&stale.ApiCalls==1,"old CDN responses rejected before API fallback");
+            var behind=new Fake{Serve=r=>Reply(old)};
+            Check(Reason(()=>Read(behind,feed)).Contains("旧版清单")&&behind.ApiCalls==1,"stale signed manifest distinct from outage");
             var slow=new Fake{Stall=Protocol.PublicFeed,Serve=r=>Reply(latest)};
             var watch=System.Diagnostics.Stopwatch.StartNew();
             Check(Read(slow).SequenceEqual(latest)&&watch.ElapsedMilliseconds<5000&&slow.ApiCalls==0,"slow Pages does not delay a good mirror");
@@ -163,6 +324,8 @@ namespace LaoWuCat
             var live=Publisher.Sign(assetInfo,key);
             info=new UpdateInfo(Protocol.Verify(live,Protocol.FeedKind,Protocol.PublicFeed));
             Check(info.DeltaSize==compact.LongLength&&info.DeltaSha256!=null,"compressed update digest in author signature");
+            InterruptedTransfers(compact);
+            FailureMessages();
             assetInfo.DeltaSize=long.MaxValue;
             Fails<InvalidDataException>(()=>Protocol.Validate(assetInfo,Protocol.FeedKind,assetInfo.Url),"oversize compressed payload");
             var direct=new Fake{Serve=r=>Reply(compact)};

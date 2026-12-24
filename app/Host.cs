@@ -65,7 +65,7 @@ namespace LaoWuCat
         readonly DispatcherTimer network=new DispatcherTimer(DispatcherPriority.Background);
         Forms.NotifyIcon tray;
         System.Drawing.Icon ico;
-        bool dirty,closed,savingFailed;
+        bool dirty,closed,savingFailed,arenaNotice;
         int ticks;
         public bool Closed {get{return closed;}}
         public bool CounterUnavailable {get;private set;}
@@ -81,6 +81,7 @@ namespace LaoWuCat
             Pet.OpenCloset+=delegate(int g){Open(1,g);};
             Pet.OpenSkinGallery+=OpenSkinGallery;
             Pet.OpenGames+=delegate(int g){Open(2,g);};
+            Pet.OpenArena+=delegate{Open(5,0);};
             Pet.Changed+=delegate{dirty=true;Panel.FromPet();};
             Pet.Quit+=Quit;
             Counter.Released+=OnKey;
@@ -133,7 +134,7 @@ namespace LaoWuCat
                     if(source!=null)SetForegroundWindow(source.Handle);
                 }
             };
-            tray.BalloonTipClicked+=delegate{Open(4,1);};
+            tray.BalloonTipClicked+=delegate{if(arenaNotice)Open(5,0);else Open(4,1);};
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr hwnd);
         internal void TrayCommand(string action)
@@ -143,6 +144,7 @@ namespace LaoWuCat
                 case "skins":Open(1,0);break;
                 case "new-skins":OpenSkinGallery();break;
                 case "closet":Open(1,1);break;
+                case "duel":Open(5,0);break;
                 case "draw":Open(2,0);break;
                 case "furnace":Open(2,1);break;
                 case "album":Open(3,0);break;
@@ -153,8 +155,14 @@ namespace LaoWuCat
                 case "quit":Quit();break;
             }
         }
+        public void ArenaAlert()
+        {
+            arenaNotice=true;
+            if(tray!=null)tray.ShowBalloonTip(5000,"老吴的猫  ·  抢鱼干","好友已加入，点击确认开局。",Forms.ToolTipIcon.Info);
+        }
         public void Alert(string title,string body)
         {
+            arenaNotice=false;
             if(tray!=null)tray.ShowBalloonTip(5000,title,body.Length>130?body.Substring(0,130)+"…":body,Forms.ToolTipIcon.Info);
         }
         public void TogglePet()
@@ -210,7 +218,7 @@ namespace LaoWuCat
         {
             if(closed)return;closed=true;
             pulse.Stop();network.Stop();Counter.Dispose();
-            Panel.StopChecks();
+            Panel.CloseArena();Panel.StopChecks();
             Save();Pet.Close();Panel.Close();
             if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
             if(ico!=null)ico.Dispose();
