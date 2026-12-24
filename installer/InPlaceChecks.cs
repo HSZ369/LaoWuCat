@@ -200,12 +200,14 @@ internal static class InPlaceChecks
         outfits[2] = new [] { "galaxy", "h45", "n39", "e33", "p59" };
     }
 
-    static void ValidateState(object state, string step)
+    static void ValidateState(object state, string step, bool dismissedRound = false, int roundCount = 1)
     {
         long expectedTickets = AutoStart ? 16L : 5L;
-        if (state.GetType().Assembly.GetName().Version >= new Version(8,3,0,0))
+        if (state.GetType().GetProperty("PriorTicketGap") != null)
         {
-            bool fromThousandRate = new Version(oldVersion) < new Version("8.3.0");
+            // Two builds shared 8.3.0. Determine the original rate from the
+            // authentic pre-upgrade fixture, independently of its version.
+            bool fromThousandRate = !File.ReadAllText(Path.Combine(dataDir, "home-v8.json")).Contains("\"PriorTicketGap\"");
             expectedTickets = fromThousandRate ? (AutoStart ? 22L : 9L) : (AutoStart ? 220L : 117L);
             Verify((long)Member(state, "PriorTicketGap") == (fromThousandRate ? (AutoStart ? 198L : 108L) : 0L),
                 step + " settled past milestones exactly once");
@@ -223,8 +225,20 @@ internal static class InPlaceChecks
             haveAll &= inventory.TryGetValue(item.Key, out actual) && actual == item.Value;
         }
         Verify(haveAll, step + " all "+collection.Count+" original inventory entries and duplicate quantities retained");
-        if(new Version(oldVersion)>=new Version("8.0.3"))
-            Verify(inventory.Count==collection.Count,step+" no bonus pieces silently granted");
+        var source = new Version(oldVersion);
+        var loaded = state.GetType().Assembly.GetName().Version;
+        bool round = loaded >= new Version(8,3,1);
+        bool liHua = source < new Version(8,0,3) && loaded >= new Version(8,0,3);
+        var badges = (List<string>)Member(state,"NewItems");
+        Verify(inventory.Count == collection.Count + (liHua ? 1 : 0) + (round ? 1 : 0) &&
+            (!liHua || (inventory["lihua"] == 1 && badges.Contains("lihua"))) && badges.Contains("h23"),
+            step + " only the expected free cats added, previous badge retained");
+        Verify(round ? inventory["round"] == roundCount && badges.FindAll(id => id == "round").Count == (dismissedRound ? 0 : 1)
+            : !inventory.ContainsKey("round") && !badges.Contains("round"),
+            step + " round quantity and unread state match this version");
+        if (source >= new Version(8,1,0))
+            Verify((int)Member(state,"DuelWins") == 8 && (int)Member(state,"DuelLosses") == 5,
+                step + " LAN win/loss history retained");
         Verify(Matches(state, 0), step + " equipped rag/h23/n17/e21/p35 retained");
         var looks = (IList)Member(state, "Looks");
         Verify(looks.Count == 2 && Matches(looks[0], 1) && Matches(looks[1], 2),
@@ -263,6 +277,12 @@ internal static class InPlaceChecks
         Set(state, "Love", 87);
         Set(state, "Gifts", 11);
         Set(state, "Inventory", new Dictionary<string, int>(collection));
+        Set(state, "NewItems", new List<string> { "h23" });
+        if (new Version(oldVersion) >= new Version(8,1,0))
+        {
+            Set(state, "DuelWins", 8);
+            Set(state, "DuelLosses", 5);
+        }
         Set(state, "Recent", new List<string> { "p35", "rag", "n17" });
         SetOutfit(state, 0);
         for (int i = 1; i <= 2; i++)
@@ -301,7 +321,19 @@ internal static class InPlaceChecks
         string parent = Path.GetDirectoryName(dataDir);
         var roundTrip = Profile(updated, Path.Combine(parent, "RoundTrip"));
         Write(roundTrip, state);
-        ValidateState(Read(roundTrip), "new client after saving and reopening");
+        var reopened = Read(roundTrip);
+        ValidateState(reopened, "new client after saving and reopening");
+        if (updated.GetName().Version >= new Version(8,3,1))
+        {
+            ((List<string>)Member(reopened,"NewItems")).Remove("round");
+            Write(roundTrip, reopened);
+            var seen = Read(roundTrip);
+            ValidateState(seen, "new client after dismissing round badge", true);
+            // A pre-existing stack must not be reset to one or awarded again.
+            ((Dictionary<string,int>)Member(seen,"Inventory"))["round"] = 4;
+            Write(roundTrip, seen);
+            ValidateState(Read(roundTrip), "new client with existing round copies", true, 4);
+        }
         string recovery = Path.Combine(parent, "Recovery");
         Directory.CreateDirectory(recovery);
         File.WriteAllText(Path.Combine(recovery, "home-v8.json"), "{");

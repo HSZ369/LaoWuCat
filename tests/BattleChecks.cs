@@ -17,14 +17,17 @@ namespace LaoWuCat
         {
             var s=new PetState();
             var start=BattleRules.Power(s);
-            Check(start.Total==100&&start.Collection==0&&start.Typing==0&&start.Skins==3&&
+            Check(start.Total==100&&start.Collection==0&&start.Typing==0&&start.Skins==4&&
                 start.NextTyping=="再敲 5 次 +1","starter skins counted once with no power bonus");
+            s.Skin="round";s.Inventory["round"]=int.MaxValue;
+            Check(BattleRules.Power(s).Total==100&&BattleRules.Power(s).Skins==4,
+                "wearing or stacking the free round skin adds no power");
             foreach(var part in Catalog.All.Where(i=>i.Group!=0))s.Inventory[part.Id]=1;
             s.Inventory["unknown"]=1;s.Inventory["orange"]=int.MaxValue;
             s.Inventory["ink"]=-1;s.Inventory["sun"]=0;
             s.Today=700000;s.LegacyTicketCredit=750;s.Draws=92;s.Love=100;s.Gifts=15;
             Check(BattleRules.Power(s).Total==100,"only collected skins and lifetime count contribute");
-            int sum=0,skins=3;
+            int sum=0,skins=4;
             foreach(var cat in Catalog.Cats.Where(i=>!s.Owns(i))){
                 s.Give(cat);
                 int points=new[]{7,8,11,14,17}[cat.Rank];
@@ -34,7 +37,7 @@ namespace LaoWuCat
                 s.Skin=cat.Id;s.Give(cat);
                 Check(BattleRules.Power(s).Total==p.Total,"duplicates and equipment "+cat.Id);
             }
-            Check(sum==450&&skins==42&&BattleRules.Power(s).Total==550,"all 39 earned skins sum to 450");
+            Check(sum==450&&skins==43&&BattleRules.Power(s).Total==550,"all 39 earned skins sum to 450");
             for(int n=1;n<=450;n++){
                 s.Total=5*n*n-1;
                 var before=BattleRules.Power(s);
@@ -48,7 +51,7 @@ namespace LaoWuCat
             Check(BattleRules.Power(s).Total==1000,"cap handles long maximum");
             s.Total=long.MinValue;
             Check(BattleRules.Power(s).Total==550,"negative data has no typing bonus");
-            Check(start.Total==100&&start.Skins==3,"pre-match power is immutable");
+            Check(start.Total==100&&start.Skins==4,"pre-match power is immutable");
             s=new PetState{Total=500000};
             var rewards=new Rewards(s,new Random(810));
             int fusions=0;
@@ -64,7 +67,7 @@ namespace LaoWuCat
                 }
             }
             Check(fusions>0,"real duplicate skins fused");
-            Console.WriteLine("PASS 450 typing thresholds, 42 skin IDs, 500 draws and "+fusions+" fusions");
+            Console.WriteLine("PASS 450 typing thresholds, 43 skin IDs, 500 draws and "+fusions+" fusions");
         }
 
         internal static void BattleRuleTests()

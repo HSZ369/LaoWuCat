@@ -54,16 +54,18 @@ namespace LaoWuCat
         const string SourceVersion="8.0.2",TargetVersion="8.0.3";
         static readonly bool WithStarter=false;
 #else
-        const string SourceVersion="8.2.0",TargetVersion="8.3.0";
+        const string SourceVersion="8.2.0",TargetVersion="8.3.1";
         static readonly bool WithStarter=true;
 #endif
         static void SeedLegacy(PetState state)
         {
-            // Both fixtures compile from the same sources. Reconstruct an 8.0.2
-            // save before the new starter cat or its badge existed.
+            // Both fixtures compile from current sources. Neither historical
+            // source had round, and the 8.0.2 profile also predates Li Hua.
             if(WithStarter)state.Inventory["lihua"]=3;
             else state.Inventory.Remove("lihua");
-            state.NewItems.RemoveAll(id=>id=="lihua");
+            state.Inventory.Remove("round");
+            state.NewItems.RemoveAll(id=>id=="lihua"||id=="round");
+            if(WithStarter){state.DuelWins=12;state.DuelLosses=7;}
             state.Inventory["blue"]=4;state.Inventory["n8"]=1;state.Inventory["h1"]=1;
             state.Skin="blue";state.Neck="n8";state.Looks.Add(state.Copy());
             state.NewItems.Add("h1");state.Recent.Add("h1");
@@ -79,7 +81,7 @@ namespace LaoWuCat
             // current Tickets getter on a yet-to-be-migrated JSON object.
             if(migrated&&WithStarter){
                 Must(state.PriorTicketGap==36&&state.Tickets==8&&state.TicketProgress==19&&state.UntilTicket==81,
-                    "8.3.0 keeps 6 prior tickets and converts 219 remaining keys to 2 tickets plus 19 keys");
+                    "8.3.1 keeps 6 prior tickets and converts 219 remaining keys to 2 tickets plus 19 keys");
             }else{
                 long old=3+state.Total/1000+state.LegacyTicketCredit-state.Draws;
                 Must(old==6&&state.Total%1000==219,
@@ -87,9 +89,15 @@ namespace LaoWuCat
             }
             Must(state.Skin=="blue" && state.Neck=="n8" && state.Looks.Count==1 &&
                 state.Looks[0].Skin=="blue" && state.Looks[0].Neck=="n8","equipped blue cat, n8 collar and preset");
+            // Restrict the historical Li Hua regression to its own catalog.
+            // The shared test model also performs the later 8.3.1 grant on Load.
             Must(state.Qty("blue")==4 && state.Qty("orange")==1 && state.Qty("n8")==1 && state.Qty("h1")==1 &&
-                state.NewItems.Contains("h1") && state.Inventory.Count==(hasStarter?5:4) &&
+                state.NewItems.Contains("h1") && state.Inventory.Keys.Count(id=>id!="round")==(hasStarter?5:4) &&
                 state.Qty("lihua")== (WithStarter?3:hasStarter?1:0),"all original stacks and unread accessory retained");
+            if(!migrated)Must(!state.Inventory.ContainsKey("round")&&!state.NewItems.Contains("round"),
+                "pre-upgrade snapshot has no round cat or badge");
+            if(WithStarter)Must(state.DuelWins==12&&state.DuelLosses==7&&(!migrated||state.Qty("round")==1),
+                "duel history retained and only one round granted on upgrade");
         }
         static void CheckRestartedProfile(bool updated)
         {
@@ -117,11 +125,14 @@ namespace LaoWuCat
             var saved=profile.Load();
             CheckProgress(saved,true,true);
             Must(saved.NewItems.Count(id=>id=="lihua")== (WithStarter?0:1),TargetVersion+" preserved starter and badge state");
+            if(WithStarter)Must(saved.NewItems.Count(id=>id=="round")==1,"8.3.1 adds one unread round badge");
             saved.NewItems.Remove("lihua");
+            saved.NewItems.Remove("round");
             Must(profile.Save(saved),"save migrated wardrobe and dismissed badge");
             saved=new Profile(Marker("Profile")).Load();
             CheckProgress(saved,true,true);
-            Must(!saved.NewItems.Contains("lihua"),"reload neither duplicates the gift nor restores its badge");
+            Must(!saved.NewItems.Contains("lihua")&&!saved.NewItems.Contains("round"),
+                "reload neither duplicates the gifts nor restores their badges");
 #if !PREVIOUS_MIGRATION
             // Cross a full thousand before the next restart: recomputing the
             // original gap here would silently take nine earned tickets away.
@@ -131,6 +142,8 @@ namespace LaoWuCat
             var again=new Profile(Marker("Profile")).Load();
             Must(again.Total==5000&&again.PriorTicketGap==36&&again.Draws==1&&again.Tickets==16&&again.UntilTicket==100,
                 "later restart keeps the original fixed gap and the new rewards");
+            Must(again.Qty("round")==1&&!again.NewItems.Contains("round")&&again.Pity==1&&
+                again.DuelWins==12&&again.DuelLosses==7,"second restart preserves one round, dismissed badge and duel history");
 #endif
         }
         [STAThread] public static int Main(string[] args)

@@ -38,7 +38,7 @@ namespace LaoWuCat
             }
             Capture(sets,"work/themes804",1080,900);
             ReviewMotions();
-            int rows=(Catalog.Pool.Length-Catalog.Cats.Length+11)/12;
+            int rows=(Catalog.Pool.Length-Catalog.DrawCats.Length+11)/12;
             var acc=new System.Windows.Controls.Primitives.UniformGrid{Columns=12,Rows=rows,Background=Art.B(Art.Paper)};
             foreach(var item in Catalog.Pool.Where(i=>i.Group!=0)){
                 var art=new Artwork(68,68,100,100,d=>Art.Decoration(d,item));acc.Children.Add(art);
@@ -90,6 +90,8 @@ namespace LaoWuCat
                 if(args.Contains("leaderboard"))LeaderboardTests();
                 if(args.Contains("popups"))PopupTests();
                 if(args.Contains("presence"))PresenceTests();
+                if(args.Contains("rps"))RpsMatchTests();
+                if(args.Contains("rps-flow"))RpsUiTests();
                 if(args.Contains("social"))SocialFlow();
                 if(args.Contains("chat-transport"))ChatTransportTests();
                 if(args.Contains("chat-popup"))ChatPopupTests();

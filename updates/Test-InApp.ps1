@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param([switch]$PreviousMigration)
 $from=if($PreviousMigration){'8.0.2'}else{'8.2.0'}
-$to=if($PreviousMigration){'8.0.3'}else{'8.3.0'}
+$to=if($PreviousMigration){'8.0.3'}else{'8.3.1'}
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
 $scratch=Join-Path $PSScriptRoot 'scratch'

@@ -45,14 +45,21 @@ namespace LaoWuCat
         [ScriptIgnore]internal int UnreadChatCount;
         public Dictionary<string,long> Days=new Dictionary<string,long>();
         public List<Outfit> Looks=new List<Outfit>();
-        public List<string> NewItems=new List<string>{"lihua"};
+        public List<string> NewItems=new List<string>{"lihua","round"};
         public string AnnouncedNotice="",AnnouncedRelease="";
         public long NextUpdateReminderUtc;
-        public Dictionary<string,int> Inventory=new Dictionary<string,int>{{"orange",1},{"blue",1},{"lihua",1}};
+        public Dictionary<string,int> Inventory=new Dictionary<string,int>{{"orange",1},{"blue",1},{"lihua",1},{"round",1}};
         public List<string> Recent=new List<string>();
         public int Draws,Pity;
         // Only completed LAN matches count. Never persist a peer, address or invite.
         public int DuelWins,DuelLosses;
+        public int RpsWins,RpsLosses,RpsDraws;
+        internal void RecordRps(int outcome)
+        {
+            if(outcome>0){if(RpsWins<int.MaxValue)RpsWins++;}
+            else if(outcome<0){if(RpsLosses<int.MaxValue)RpsLosses++;}
+            else if(RpsDraws<int.MaxValue)RpsDraws++;
+        }
         internal void RecordDuel(bool won)
         {
             if(won){if(DuelWins<Int32.MaxValue)DuelWins++;}
@@ -124,6 +131,7 @@ namespace LaoWuCat
             if(Nickname.Length==0)LanEnabled=false;
             LastRankSlot=Leaderboard.CleanSlot(LastRankSlot);
             DuelWins=Math.Max(0,DuelWins);DuelLosses=Math.Max(0,DuelLosses);
+            RpsWins=Math.Max(0,RpsWins);RpsLosses=Math.Max(0,RpsLosses);RpsDraws=Math.Max(0,RpsDraws);
             Size=Math.Max(72,Math.Min(480,Size));Love=Math.Max(0,Math.Min(100,Love));Gifts &=15;Gift=Math.Max(0,Math.Min(35,Gift));
             Total=Math.Max(0,Math.Min(MaxTotal,Total));Today=Math.Max(0,Math.Min(Total,Today));
             X=Left??double.NaN;Y=Top??double.NaN;
@@ -138,6 +146,10 @@ namespace LaoWuCat
             if(Qty("lihua")==0){
                 Inventory["lihua"]=1;
                 if(!NewItems.Contains("lihua"))NewItems.Add("lihua");
+            }
+            if(Qty("round")==0){
+                Inventory["round"]=1;
+                if(!NewItems.Contains("round"))NewItems.Add("round");
             }
             if(Recent==null)Recent=new List<string>();
             Recent.RemoveAll(id=>Catalog.Find(id)==null);
@@ -164,6 +176,7 @@ namespace LaoWuCat
                 return x<10?0:x<18?1:x<24?2:x<27?3:4;
             }
         }
+        public bool IsFreeSkin {get{return Group==0&&Id=="round";}}
         public string Tier {get{return Tiers[Rank];}}
         public static readonly string[] Tiers={"普通","优良","稀有","史诗","传说"};
         public static readonly string[] Inks={"#536761","#197156","#2264AC","#794BB1","#AB550F"};
@@ -175,7 +188,7 @@ namespace LaoWuCat
     }
     internal static class Catalog
     {
-        public static readonly Item[] Gifts,Pool,Cats,AddedCats;
+        public static readonly Item[] Gifts,Pool,Cats,DrawCats,AddedCats,RecentCats;
         public static readonly string[] Themes="抹茶茶会 侦探事务所 橘子汽水 雨天漫步 江南荷塘 沙滩假期 小小画家 糖炒栗子 地铁旅行 水蜜桃园 松林露营 玫瑰花店 红枫剑客 珊瑚潜航 芋泥奶茶 小小消防员 月兔灯会 黑胶舞曲 雪山滑雪 熊猫麻将 蓝莓魔药 银翼骑士 敦煌飞天 蒸汽工坊 云端天使 红绸花轿 水晶棋局 星云观测 龙宫夜宴 凤凰日出".Split(' ');
         public static readonly Item[][] Sets=Themes.Select(t=>new Item[4]).ToArray();
         public static readonly List<Item> All=new List<Item>();
@@ -248,6 +261,8 @@ namespace LaoWuCat
             AddCat("maple","丹枫流火",3,true);
             AddCat("ink","水墨山岚",4,true);
             AddCat("sun","金乌曜夜",4,true);
+            // Gifted to every profile. No lottery probability or fusion cost.
+            AddCat("round","圆头耄耋",0);
             Add(1,"h","小豆芽 小王冠 奶油吐司 小黄鸭 草莓贝雷 小熊耳朵 魔法帽 红丝绒结 日式布丁 独角兽 派对帽 海盗船长 粉兔耳 三色团子 荷包蛋 绅士礼帽 圣诞帽 小青蛙 不倒橘子 棒球帽 红蘑菇 天使光圈 竹蜻蜓 恶魔角 睡眠帽 小飞碟 樱花发簪 牛仔帽 "+
                 "竹编斗笠 云朵厨师帽 飞行护目镜 珊瑚鹿角 醒狮帽 奶酪鼠帽 深海水母 果冻章鱼 蜜蜂触角 冰晶皇冠 向日葵草帽 糖果风车 摇滚耳机 云端飞艇 福气锦鲤 泡泡浴帽 白鸽信使 月桂花环",Art.HatDrop804.Names);
             Add(2,"n","樱桃领结 金铃铛 蓝色方巾 海军领 薄荷蝴蝶结 小领带 珍珠项链 三角饭团 幸运四叶草 围巾 星星吊坠 红心吊牌 小鱼干 南瓜铃 彩虹结 柠檬片 可颂面包 蓝宝石 小相机 雪人吊坠 熊猫徽章 太阳花 "+
@@ -257,7 +272,9 @@ namespace LaoWuCat
             Add(4,"p",String.Join(" ",Art.PropNames),Art.PropDrop804.Names);
             Cats=All.Where(x=>x.Group==0).ToArray();
             AddedCats=Cats.Where(x=>x.IsNewCat).ToArray();
-            Pool=All.ToArray();
+            DrawCats=Cats.Where(x=>!x.IsFreeSkin).ToArray();
+            RecentCats=AddedCats.Concat(Cats.Where(x=>x.IsFreeSkin)).ToArray();
+            Pool=All.Where(x=>!x.IsFreeSkin).ToArray();
             Add(5,"g",String.Join(" ",Art.GiftNames));
             Gifts=All.Where(x=>x.Group==5).ToArray();
             long[] gate={10,40,90,150,220,300,400,550,750,1000,1250,1500,1800,2100,2500,3000,3600,4200,5000,6000,7000,8500,10000,12000,14500,17000,20000,24000,28000,33000,39000,46000,54000,63000,73000,85000};

@@ -33,8 +33,8 @@ namespace LaoWuCat
         void ArenaLobby()
         {
             L(body,"桌面对战",2,3,19,Ink,true);
-            if(room!=null){
-                B(body,278,2,126,31,"返回对战",()=>Navigate(5),Ink,White,11,12);
+            if(room!=null||rps!=null){
+                B(body,278,2,126,31,rps==null?"返回对战":"返回猜拳",()=>Navigate(5),Ink,White,11,12);
             }else{
                 if(s.LanEnabled){
                     lobbyDot=Box(body,98,14,7,7,Green,4);
@@ -45,7 +45,10 @@ namespace LaoWuCat
                 B(body,231,2,71,31,string.IsNullOrEmpty(s.Nickname)?"取昵称":"改名",EditNickname,White,Green,11,12);
                 B(body,309,2,95,31,"玩法说明",ArenaHelp,White,Green,11,12);
             }
-            if(room==null)Segments(body,new[]{"在线好友","排行榜","我的战力"},sub,i=>Navigate(5,i),43);
+            if(room==null&&rps==null){
+                int[] tabs={0,3,1,2};
+                Segments(body,new[]{"在线好友","猜拳对战","排行榜","我的战力"},Array.IndexOf(tabs,sub),i=>Navigate(5,tabs[i]),43);
+            }
             else{
                 Box(body,0,43,W,40,Soft,13);
                 I(body,"chart",14,54,17,Green);L(body,"敲键排行榜",40,52,14,Green,true);
@@ -87,36 +90,39 @@ namespace LaoWuCat
         }
         void FriendsPage()
         {
+            if(sub==3)RpsBanner();else{
             LobbyBanner(body);
             PetArt(body,283,94,98,s,5,s.Paused);
             L(body,string.IsNullOrEmpty(s.Nickname)?"取昵称，认识在线好友":s.Nickname,18,109,s.Nickname.Length>10?15:18,White,true,231);
             lobbyPower=L(body,PowerCaption(),19,140,12.5,"#DCF9E7",true,228);
             L(body,presence==null?"单机模式  ·  仅自己可见":"我的临时编号  "+ShortId(MyId),19,162,11,"#BDE5D3",false,223);
+            }
             friendCaption=L(body,"",2,204,14,Ink,true,165);
             friendHint=L(body,"",166,207,11.5,Sub,false,236);
             friendHint.TextAlignment=TextAlignment.Right;
             friendList=Scroll(body,234,211,211);
             UpdateFriends();
-            LobbyActions();
+            if(sub==3)RpsActions();else LobbyActions();
         }
         void UpdateFriends()
         {
             if(friendList==null)return;
             var people=Friends.OrderBy(peer=>peer.Name,StringComparer.Ordinal).ThenBy(peer=>peer.Id,StringComparer.Ordinal).ToArray();
             var p=presence;
+            bool guess=sub==3;
             var outgoing=p==null?null:p.Outgoing;
             var incoming=p==null?null:p.Incoming;
             string action=outgoing==null?"":outgoing.Id;
             string reply=incoming==null?"":incoming.Id;
             bool pairing=p!=null&&p.IsPairing;
             string error=ServiceError;
-            var key=String.Join(";",people.Select(v=>v.Id+"|"+v.Name+"|"+v.Skin+"|"+v.Power+"|"+v.Busy+"|"+PeerUnread(v.Id)+"|"+ReadyChat(v.Id)))
-                +":"+action+":"+reply+":"+pairing+":"+error;
+            var key=String.Join(";",people.Select(v=>v.Id+"|"+v.Name+"|"+v.Skin+"|"+v.Power+"|"+v.Busy+"|"+PeerUnread(v.Id)+"|"+ReadyChat(v.Id)+"|"+(guess&&p!=null&&p.CanRps(v.Id))))
+                +":"+action+":"+reply+":"+pairing+":"+error+":"+(p!=null&&p.RpsInvitation);
             if(friendKey==key)return;
             friendKey=key;
             friendCaption.Text="在线好友  ·  "+people.Length;
-            friendHint.Text=outgoing!=null?(pairing?"正在连接…":"已发出邀请，等待同意"):
-                incoming!=null?"收到邀请，请查看弹窗":p==null?"上线后可自动发现好友":"同一网段  ·  可私聊、约战";
+            friendHint.Text=outgoing!=null?(pairing?"正在连接…":p.RpsInvitation?"已邀请猜拳，等待同意":"已发出邀请，等待同意"):
+                incoming!=null?"收到邀请，请查看弹窗":p==null?"上线后可自动发现好友":guess?"双方使用 8.3.1 或更高版本":"同一网段  ·  可私聊、约战";
             friendList.Children.Clear();friendList.Height=Math.Max(211,people.Length*73-8);
             if(people.Length==0){
                 EmptyFriends(p==null,error);return;
@@ -139,9 +145,11 @@ namespace LaoWuCat
                 talk.ToolTip=capable?"打开一对一会话":"双方需更新至 8.3.0 或以上，并已上线";
                 AutomationProperties.SetName(talk,"发消息 "+who.Name);
                 if(unread>0)ChatBadge(friendList,294,y+14,unread);
-                string label=sent?"取消邀请":asked?"待回应":who.Busy?"忙碌中":"邀请";
-                var b=B(friendList,305,y+15,82,35,label,()=>SendInvitation(who.Id),sent?Peach:Mint,sent?Alert:Ink,11,13);
-                b.IsEnabled=sent||(!who.Busy&&!HasInvitation);
+                bool supported=!guess||p!=null&&p.CanRps(who.Id);
+                string label=sent?"取消邀请":asked?"待回应":who.Busy?"忙碌中":!supported?"暂不可用":guess?"邀请猜拳":"邀请";
+                var b=B(friendList,305,y+15,82,35,label,()=>SendInvitation(who.Id,guess),sent?Peach:Mint,sent?Alert:Ink,11,13);
+                b.IsEnabled=sent||(supported&&!who.Busy&&!HasInvitation);
+                if(!supported)b.ToolTip="请确认对方已升级到 8.3.1 并保持在线";
                 AutomationProperties.SetName(b,label+" "+who.Name);
             }
         }

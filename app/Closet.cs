@@ -16,8 +16,8 @@ namespace LaoWuCat
         void Closet()
         {
             var all=Catalog.All.Where(i=>i.Group==sub)
-                .OrderByDescending(i=>s.NewItems.Contains(i.Id)).ThenByDescending(i=>s.Owns(i)).ThenBy(i=>i.Rank).ThenBy(i=>i.Number).ToArray();
-            var added=all.Where(i=>i.IsNew||i.IsNewCat).ToArray();
+                .OrderByDescending(i=>s.NewItems.Contains(i.Id)).ThenByDescending(i=>i.IsFreeSkin).ThenByDescending(i=>s.Owns(i)).ThenBy(i=>i.Rank).ThenBy(i=>i.Number).ToArray();
+            var added=all.Where(i=>i.IsNew||i.IsNewCat||i.IsFreeSkin).ToArray();
             var group=onlyLatest?added:all;
             var rows=group.Where(i=>(!onlyOwned||s.Owns(i))&&(rankFilter<0||i.Rank==rankFilter)).ToArray();
             if(choice!=null&&!rows.Contains(choice))choice=rows.FirstOrDefault();
@@ -33,16 +33,16 @@ namespace LaoWuCat
             L(body,item==null?Catalog.NameOf(s.Skin):item.Name,159,11,18,Ink,true,233);
             if(item!=null){
                 Rarity(body,item,159,40,45);
-                L(body,owned?(active?"已穿戴":"已拥有")+"  × "+s.Qty(item.Id):"试穿中  ·  扭蛋获得",212,42,12,Green,true,182);
+                L(body,owned?item.IsFreeSkin?(active?"免费  ·  已穿戴":"免费  ·  已赠送"):(active?"已穿戴":"已拥有")+"  × "+s.Qty(item.Id):"试穿中  ·  扭蛋获得",212,42,12,Green,true,182);
             }else L(body,"选择下方"+Item.Groups[sub]+"试穿",159,41,13,Sub);
             int theme=item==null?-1:item.Theme;
             if(sub==0){
                 var spot=C(233,27);
                 L(spot,"新皮肤",11,4,12,Alert,true);
-                L(spot,Catalog.AddedCats.Count(s.Owns)+" / "+Catalog.AddedCats.Length,59,4,12,Alert,true);
+                L(spot,Catalog.RecentCats.Count(s.Owns)+" / "+Catalog.RecentCats.Length,59,4,12,Alert,true);
                 L(spot,"看动作   ›",139,4,12,Ink,true,94,true);
                 Tile(body,159,63,spot,"新皮肤",()=>OpenSkinGallery(item),"#FFF1D8",10)
-                    .ToolTip="预览三组新猫咪，点选不同动作和主题装饰";
+                    .ToolTip="免费换上圆头耄耋，预览动作和三组主题猫咪";
             }else if(theme>=0){
                 var parts=Catalog.Sets[theme];
                 L(body,Catalog.Themes[theme]+"  ·  已集 "+parts.Count(s.Owns)+" / 4",159,67,12,Sub,false,228);
@@ -95,10 +95,11 @@ namespace LaoWuCat
                 if(!have)I(card,"lock",99,9,15,Sub);
                 else if(s.Get(sub)==it.Id){Box(card,97,8,20,20,Green,10);I(card,"tick",100,11,14,White);}
                 bool showNew=(it.IsNew||it.IsNewCat)&&!onlyLatest;
-                if(showNew)Chip(card,6,6,24,"新",Peach,Alert);
-                if(s.NewItems.Contains(it.Id))Box(card,showNew?14:10,showNew?32:10,8,8,Orange,4);
+                if(it.IsFreeSkin)Chip(card,4,5,36,"免费",Mint,Green);
+                else if(showNew)Chip(card,6,6,24,"新",Peach,Alert);
+                if(s.NewItems.Contains(it.Id))Box(card,it.IsFreeSkin?6:showNew?14:10,showNew||it.IsFreeSkin?32:10,8,8,Orange,4);
                 L(card,it.Name,0,73,13,Ink,true,125,true);
-                L(card,it.Tier+(have&&sub==0?"   ×"+s.Qty(it.Id):""),0,94,11,Item.Inks[it.Rank],true,125,true);
+                L(card,it.IsFreeSkin?"已赠送":it.Tier+(have&&sub==0?"   ×"+s.Qty(it.Id):""),0,94,11,Item.Inks[it.Rank],true,125,true);
                 var tile=Tile(list,i%3*134,i/3*128,card,it.Name,delegate{choice=it;s.NewItems.Remove(it.Id);Build(true);},Item.Wash[it.Rank],15,it==item?Green:null);
                 if(it.Theme>=0)tile.ToolTip=Catalog.Themes[it.Theme]+"  ·  "+it.Name+"  ·  "+it.Tier;
                 if(scrollToChoice&&choice==it)scroller.ScrollToVerticalOffset(i/3*128);

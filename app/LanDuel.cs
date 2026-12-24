@@ -33,7 +33,10 @@ namespace LaoWuCat
         }
         internal string Card()
         {
-            return "P|2|"+Power.ToString(CultureInfo.InvariantCulture)+"|"+Look.Skin+"|"+Look.Hat+"|"+Look.Neck+"|"+Look.Effect+"|"+Look.Prop;
+            // The exact same compatible card is sent and used to seed every
+            // match, including rematches. Only the rendered skin may differ.
+            string skin=Look.Skin=="round"?"orange":Look.Skin;
+            return "P|2|"+Power.ToString(CultureInfo.InvariantCulture)+"|"+skin+"|"+Look.Hat+"|"+Look.Neck+"|"+Look.Effect+"|"+Look.Prop;
         }
         internal static DuelPlayer Parse(string[] fields)
         {
@@ -248,6 +251,7 @@ namespace LaoWuCat
                 // The name is the one shown on the accepted invite. Keeping it
                 // local preserves the 8.1.1 manual-room wire format and seed.
                 Other.Alias=opponent;
+                if(link.InvitedSkin=="round"&&Other.Look.Skin=="orange")Other.Look.Skin="round";
                 BeginMatch();return;
             }
             if(Phase==DuelPhase.Finished&&!PeerReady&&message=="R|"+Next()){

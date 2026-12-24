@@ -29,6 +29,9 @@ namespace LaoWuCat
         internal event Action Connected;
         internal event Action<string> Received,Closed;
         internal string Code {get;private set;}
+        // Local hint from the accepted presence card. Manual rooms have none.
+        internal string InvitedSkin;
+        internal bool IsRps {get;set;}
 
         readonly object gate=new object();
         readonly Queue<byte[]> outgoing=new Queue<byte[]>();

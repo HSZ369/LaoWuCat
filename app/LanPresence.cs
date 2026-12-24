@@ -42,13 +42,14 @@ namespace LaoWuCat
             internal readonly ChatPeer Chat=new ChatPeer();
             internal LanPlayer Card;
             internal IPEndPoint Address;
-            internal long Heard,Sequence;
+            internal long Heard,Sequence,RpsUntil,RpsAnnounce;
         }
         enum Step { Asking, Incoming, Accepted, Hosting, Joining }
         sealed class Offer
         {
             internal Peer Peer;
             internal Step Step;
+            internal bool Rps;
             internal string Key,Reply,Packet;
             internal LanLink Link;
             internal long Until,Again;
@@ -66,6 +67,13 @@ namespace LaoWuCat
         internal LanPlayer Incoming {get{return offer!=null&&offer.Step==Step.Incoming?Copy(offer.Peer.Card):null;}}
         internal LanPlayer Outgoing {get{return offer!=null&&offer.Step!=Step.Incoming?Copy(offer.Peer.Card):null;}}
         internal bool IsPairing {get{return offer!=null&&offer.Step!=Step.Asking&&offer.Step!=Step.Incoming;}}
+        internal bool RpsInvitation {get{return offer!=null&&offer.Rps;}}
+        internal bool CanRps(string peerId)
+        {
+            Peer peer;
+            return !disposed&&socket!=null&&peerId!=null&&peers.TryGetValue(peerId,out peer)&&
+                Now<peer.RpsUntil&&Now-peer.Heard<offlineMs;
+        }
         internal event Action Changed;
         internal event Action<string> Notice;
         internal event Action<LanLink,bool,LanPlayer> Matched;
@@ -191,8 +199,18 @@ namespace LaoWuCat
         }
         void Hello(IPEndPoint target)
         {
-            Send(target,String.Format(Inv,"H|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}",Id,++seq,
-                me.Name,me.Skin,me.Day,me.Today,me.Week,me.Total,me.Power,me.Busy||Now<reserved?1:0));
+            // 8.2 and 8.3.0 discard unknown skins before recording the
+            // sequence. Give them the same card with a known fallback.
+            // The real skin wins on current clients in either arrival order.
+            bool round=me.Skin=="round";
+            seq+=round?2:1;
+            SendCard(target,seq,me.Skin);
+            if(round)SendCard(target,seq-1,"orange");
+        }
+        void SendCard(IPEndPoint target,long number,string skin)
+        {
+            Send(target,String.Format(Inv,"H|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}",Id,number,
+                me.Name,skin,me.Day,me.Today,me.Week,me.Total,me.Power,me.Busy||Now<reserved?1:0));
         }
         void Poll(object sender,EventArgs args)
         {
@@ -215,9 +233,11 @@ namespace LaoWuCat
                 if(socket==null)return;
                 if(fault){Unavailable();return;}
                 foreach(var p in peers.Values.Where(p=>Now-p.Heard>=offlineMs).ToArray())Remove(p);
+                foreach(var p in peers.Values)
+                    if(p.RpsUntil!=0&&Now>=p.RpsUntil){p.RpsUntil=0;dirty=true;}
                 PumpChat();
                 if(offer!=null){
-                    if(Now>=offer.Until)Drop("T","邀请已超时。");
+                    if(Now>=offer.Until||offer.Rps&&offer.Peer.RpsUntil==0)Drop("T","邀请已超时。");
                     else if(offer.Packet!=null&&Now>=offer.Again)Resend();
                 }
                 foreach(var pair in receipts.ToArray()){
@@ -259,6 +279,11 @@ namespace LaoWuCat
             if(f[1]=="X"&&f.Length==3){Remove(peer);return;}
             if(!direct||f.Length<5||f[3]!=Id)return;
             if(f[1]=="J"&&f.Length==5){ChatHello(peer,f[4]);return;}
+            if(f[1]=="RPS"&&f.Length==5&&f[4]=="1"){
+                if(peer.RpsUntil==0)dirty=true;
+                peer.RpsUntil=Now+15000;
+                return;
+            }
             if(!ValidToken(f[4]))return;
             Control(peer,f);
         }
@@ -283,25 +308,33 @@ namespace LaoWuCat
                 card.Power!=old.Power||card.Busy!=old.Busy)dirty=true;
             peer.Card=card;peer.Heard=Now;peer.Sequence=sequence;
             AdvertiseChat(peer);
+            // A separate directed capability keeps old heartbeats and chat
+            // intact. Late or lost announcements recover on the next pulse.
+            if(Now>=peer.RpsAnnounce){
+                peer.RpsAnnounce=Now+2200;
+                Send(peer.Address,"RPS|"+Id+"|"+peer.Card.Id+"|1");
+            }
         }
         void Remove(Peer p)
         {
             peers.Remove(p.Card.Id);dirty=true;ForgetChat(p);
             if(offer!=null&&offer.Peer==p)Drop(null,"好友已离线，邀请已结束。");
         }
-        string Packet(string type,Peer p,string key)
+        string Packet(string type,Peer p,string key,bool rps)
         {
-            return type+"|"+Id+"|"+p.Card.Id+"|"+key;
+            return (rps?"R":"")+type+"|"+Id+"|"+p.Card.Id+"|"+key;
         }
         void Advance(Step next,string type,string extra)
         {
             offer.Step=next;
-            offer.Packet=Packet(type,offer.Peer,offer.Key)+extra;
+            offer.Packet=Packet(type,offer.Peer,offer.Key,offer.Rps)+extra;
             if(next!=Step.Asking)offer.Until=Now+9000;
             Resend();dirty=true;
         }
         void Resend(){offer.Again=Now+650;Send(offer.Peer.Address,offer.Packet);}
-        internal void Invite(string peerId)
+        internal void Invite(string peerId){Invite(peerId,false);}
+        internal void InviteRps(string peerId){Invite(peerId,true);}
+        void Invite(string peerId,bool rps)
         {
             if(disposed)return;
             Peer p;
@@ -310,13 +343,14 @@ namespace LaoWuCat
                 Notify("好友已离线。");return;
             }
             if(p.Card.Busy){Notify("好友正在忙，请稍后再试。");return;}
-            offer=new Offer{Peer=p,Key=Token(),Until=Now+inviteMs};
+            if(rps&&!CanRps(peerId)){Notify("对方暂不支持猜拳，请确认双方已升级到 8.3.1。");return;}
+            offer=new Offer{Peer=p,Key=Token(),Until=Now+inviteMs,Rps=rps};
             Advance(Step.Asking,"I","");Flush();
         }
         internal void Answer(bool accept)
         {
             if(disposed||offer==null||offer.Step!=Step.Incoming)return;
-            if(Now>=offer.Until||Now-offer.Peer.Heard>=offlineMs)Drop("T","邀请已过期。");
+            if(Now>=offer.Until||Now-offer.Peer.Heard>=offlineMs||offer.Rps&&!CanRps(offer.Peer.Card.Id))Drop("T","邀请已过期。");
             else if(!accept)Drop("D",null);
             else if(me.Busy)Drop("B","当前忙碌，无法接受邀请。");
             else{
@@ -329,21 +363,22 @@ namespace LaoWuCat
         {
             if(!disposed&&offer!=null){Drop("C",null);Flush();}
         }
-        void Remember(Peer p,string key,string packet,bool retry)
+        static string ReceiptKey(Peer p,string key,bool rps){return p.Card.Id+(rps?"R":"")+key;}
+        void Remember(Peer p,string key,bool rps,string packet,bool retry)
         {
             if(receipts.Count>=128)receipts.Remove(receipts.OrderBy(x=>x.Value.Until).First().Key);
-            receipts[p.Card.Id+key]=new Receipt{Peer=p,Until=Now+45000,Packet=packet,Retry=retry?Now+360:0};
+            receipts[ReceiptKey(p,key,rps)]=new Receipt{Peer=p,Until=Now+45000,Packet=packet,Retry=retry?Now+360:0};
         }
         void Drop(string type,string note)
         {
             var old=offer;offer=null;dirty=true;
             if(old.Link!=null)old.Link.Dispose();
-            string msg=type==null?null:Packet(type,old.Peer,old.Key);
-            Remember(old.Peer,old.Key,msg,msg!=null);
+            string msg=type==null?null:Packet(type,old.Peer,old.Key,old.Rps);
+            Remember(old.Peer,old.Key,old.Rps,msg,msg!=null);
             Send(old.Peer.Address,msg);
             if(note!=null)Notify(note);
         }
-        void Request(Peer peer,string key)
+        void Request(Peer peer,string key,bool rps)
         {
             if(offer!=null&&offer.Peer==peer&&offer.Key==key)return;
             // Crossed invitations leave exactly one prompt, never automatic
@@ -351,27 +386,34 @@ namespace LaoWuCat
             if(offer!=null&&offer.Peer==peer&&offer.Step==Step.Asking&&String.CompareOrdinal(Id,peer.Card.Id)>0)
                 Drop("C",null);
             if(me.Busy||offer!=null||Now<reserved){
-                string busy=Packet("B",peer,key);
-                Remember(peer,key,busy,false);Send(peer.Address,busy);return;
+                string busy=Packet("B",peer,key,rps);
+                Remember(peer,key,rps,busy,false);Send(peer.Address,busy);return;
             }
-            offer=new Offer{Peer=peer,Key=key,Step=Step.Incoming,Until=Now+inviteMs};
+            offer=new Offer{Peer=peer,Key=key,Step=Step.Incoming,Until=Now+inviteMs,Rps=rps};
             dirty=true;
         }
 
         // I -> A (manual consent) -> M (private room code) -> K -> G.
+        // Prefix every RPS step, including cancellation and retries. Older
+        // clients never see a plain I, and replies cannot cross game modes.
         // Only the two unicast endpoints see the request and consent tokens.
         // Each pending step is retried until confirmed or cancelled.
         void Control(Peer peer,string[] f)
         {
             string type=f[1],key=f[4];
+            bool rps=type.Length==2&&type[0]=='R';
+            if(rps){
+                if(!CanRps(peer.Card.Id))return;
+                type=type.Substring(1);
+            }else if(type.Length!=1)return;
             Receipt record;
-            if(receipts.TryGetValue(peer.Card.Id+key,out record)){
+            if(receipts.TryGetValue(ReceiptKey(peer,key,rps),out record)){
                 if(record.Peer==peer&&(type=="I"||type=="A"||type=="M"||type=="K"))Send(peer.Address,record.Packet);
                 return;
             }
-            if(type=="I"&&f.Length==5){Request(peer,key);return;}
-            if(offer==null||offer.Peer!=peer||offer.Key!=key){
-                if(type=="C"&&f.Length==5)Remember(peer,key,null,false);
+            if(type=="I"&&f.Length==5){Request(peer,key,rps);return;}
+            if(offer==null||offer.Peer!=peer||offer.Key!=key||offer.Rps!=rps){
+                if(type=="C"&&f.Length==5)Remember(peer,key,rps,null,false);
                 return;
             }
             if(Now>=offer.Until){Drop("T","邀请已超时。");return;}
@@ -400,21 +442,23 @@ namespace LaoWuCat
             if(type=="K"&&f.Length==6&&offer.Step==Step.Hosting)Transfer(true);
             else if(type=="G"&&f.Length==6&&offer.Step==Step.Joining)Transfer(false);
         }
-        void PairError(){Drop("C","自动配对失败，请重新邀请或使用手工邀请码。");}
+        void PairError(){Drop("C",offer.Rps?"猜拳配对失败，请重新邀请。":"自动配对失败，请重新邀请或使用手工邀请码。");}
         void Transfer(bool hosting)
         {
             var handler=Matched;
             if(handler==null){PairError();return;}
             var done=offer;offer=null;dirty=true;
-            string go=hosting?Packet("G",done.Peer,done.Key)+"|"+done.Reply:null;
-            Remember(done.Peer,done.Key,go,false);
+            string go=hosting?Packet("G",done.Peer,done.Key,done.Rps)+"|"+done.Reply:null;
+            Remember(done.Peer,done.Key,done.Rps,go,false);
             reserved=Now+1500;beatAt=0;
             // Start the TCP listener in the owner's callback before telling
             // the guest to connect. Retransmitted K packets replay G only.
+            done.Link.InvitedSkin=done.Peer.Card.Skin;
+            done.Link.IsRps=done.Rps;
             handler(done.Link,hosting,Copy(done.Peer.Card));
             if(hosting){
                 if(String.IsNullOrEmpty(done.Link.Code)){
-                    go=Packet("B",done.Peer,done.Key);Remember(done.Peer,done.Key,go,true);
+                    go=Packet("B",done.Peer,done.Key,done.Rps);Remember(done.Peer,done.Key,done.Rps,go,true);
                 }
                 Send(done.Peer.Address,go);
             }

@@ -36,7 +36,7 @@ namespace LaoWuCat
             B(body,192,176,89,37,"抽 1 次",()=>DrawNow(1),Ink,White,11,13).IsEnabled=s.Tickets>=1;
             B(body,288,176,99,37,"抽 10 次",()=>DrawNow(10),"#FFBB75",Ink,11,13).IsEnabled=s.Tickets>=10;
             L(body,"下一抽概率",1,253,16,Ink,true);
-            B(body,162,249,143,30,"猫咪奖池  ·  "+Catalog.Cats.Length+" 款  ›",()=>CatPool(0),Peach,Alert,12,12);
+            B(body,162,249,143,30,"猫咪奖池  ·  "+Catalog.DrawCats.Length+" 款  ›",()=>CatPool(0),Peach,Alert,12,12);
             B(body,313,249,91,30,"规则说明  ›",Rules,Soft,Green,12,12);
             int[] weight=host.Game.Chances();
             for(int i=0;i<5;i++){
@@ -198,7 +198,7 @@ namespace LaoWuCat
             int n=host.Game.Available(fuelRank)-slots.Count;
             L(body,"剩余材料  ·  "+n+" 份",1,274,14,Ink,true);
             L(body,"点下方添加，点上方移除",247,276,12,Sub);
-            var cats=Catalog.Cats.Where(c=>c.Rank==fuelRank).ToList();
+            var cats=Catalog.DrawCats.Where(c=>c.Rank==fuelRank).ToList();
             // Centre an incomplete second row. The largest tier is now 5 + 4.
             int columns=(cats.Count+1)/2;
             const double gap=8;
@@ -225,7 +225,7 @@ namespace LaoWuCat
         }
         void CatPool(int rank)
         {
-            var c=Dialog("猫咪奖池  ·  "+Catalog.Cats.Length+" 款",511);
+            var c=Dialog("猫咪奖池  ·  "+Catalog.DrawCats.Length+" 款",511);
             Segments(c,Item.Tiers,rank,CatPool,54,352,20);
             CatChoices(c,rank,104,318,ItemJump);
             L(c,"同档猫咪机会相同  ·  点击前往衣橱试穿",0,427,12,Sub,false,392,true);
@@ -233,7 +233,7 @@ namespace LaoWuCat
         }
         void CatChoices(Canvas c,int rank,double top,double height,Action<Item> pick)
         {
-            var options=Catalog.Cats.Where(i=>i.Rank==rank).OrderByDescending(i=>i.IsNewCat).ToArray();
+            var options=Catalog.DrawCats.Where(i=>i.Rank==rank).OrderByDescending(i=>i.IsNewCat).ToArray();
             int rows=(options.Length+2)/3;
             double step=height/rows,h=step-7,size=Math.Min(96,h-31);
             for(int i=0;i<options.Length;i++){

@@ -17,7 +17,7 @@ namespace LaoWuCat
         // via disk. All messages and receipts must use the loopback service.
         internal static void ChatSeat(string[] args)
         {
-            if(args.Length!=5||(args[1]!="host"&&args[1]!="guest")||args[4].Length<1||args[4].Length>48||
+            if((args.Length!=5&&(args.Length!=6||args[5]!="round"))||(args[1]!="host"&&args[1]!="guest")||args[4].Length<1||args[4].Length>48||
                 !args[4].All(c=>c>='a'&&c<='z'||c>='A'&&c<='Z'||c>='0'&&c<='9'))
                 throw new ArgumentException("chat-seat host|guest localPort remotePort batch");
             new ChatSeatRun().Run(args);
@@ -299,6 +299,7 @@ namespace LaoWuCat
                 var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
                 try{
                     host.S.LanEnabled=true;host.S.RankPopups=false;
+                    if(args.Contains("round"))host.S.Skin="round";
                     panel.TestLocalPort=int.Parse(args[2]);panel.TestRemotePort=int.Parse(args[3]);
                     Check(!host.Counter.Active&&!host.S.AutoCheck&&panel.Opacity==0&&!panel.ShowActivated,"isolated invisible client");
                     panel.StartSocial();panel.Navigate(5);

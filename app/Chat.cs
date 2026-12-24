@@ -155,7 +155,7 @@ namespace LaoWuCat
         }
         void DeliverChatPopup()
         {
-            if(host.Closed||!s.ChatPopups||presence==null||!s.LanEnabled||OnBattlefield||Updating||choosingUpdate||
+            if(host.Closed||!s.ChatPopups||presence==null||!s.LanEnabled||OnBattlefield||RpsLive||Updating||choosingUpdate||
                 HasInvitation||popups.HasInvite||popups.HasRank||popups.HasRelease||IsVisible&&modal)return;
             var t=popups.HasChat?chats.Find(popups.ChatPeerId):
                 chats.All.Where(v=>v.Queued>0).OrderBy(v=>v.Queued).FirstOrDefault();

@@ -8,19 +8,19 @@
 
 ## 恢复官方参考素材
 
-从项目根目录选择以下方式之一，使用原版 8.3.0 安装包。
+从项目根目录选择以下方式之一，使用原版 8.3.1 安装包。
 
 ```powershell
-.\Restore-Assets.ps1 -InstallerPath 'D:\Downloads\LaoWuCat-Setup-8.3.0.exe'
+.\Restore-Assets.ps1 -InstallerPath 'D:\Downloads\LaoWuCat-Setup-8.3.1.exe'
 # 或从 GitHub 取得同一个发行包
 .\Restore-Assets.ps1 -Download
 ```
 
-官方安装包 SHA-256 为 `296863B83232215F5E06676E62845B1934DE11A5BD3EC13E118246EA23457159`。脚本用 [签名快照](release-8.3.0.json) 和内置公钥校验包，使用 .NET 反射只读模式提取 34 张 PNG、12 张 LWSKIN 图集和 1 个 ICO，依据 [文件表](resources.json) 逐个核对。素材目录已在 Git 忽略列表中。不要把重新编译生成的安装包用作参考安装包。
+官方安装包 SHA-256 为 `1F71AA1537D3BADEB4869740BE2399CF04778F9B3494B1DD677886E37748A3F8`。脚本用 [签名快照](release-8.3.1.json) 和内置公钥校验包，使用 .NET 反射只读模式提取 34 张 PNG、13 张 LWSKIN 图集和 1 个 ICO，依据 [文件表](resources.json) 逐个核对。素材目录已在 Git 忽略列表中。不要把重新编译生成的安装包用作参考安装包。
 
 ## 使用自己的素材
 
-- `breeds/` 下的 30 款原有猫咪使用透明 PNG，12 款新猫咪以 `.lwskin` 保存。每张按 4 行 4 列排布，包含坐姿、歪头、眨眼、行走、站立、炸毛、趴下、睡觉、举爪、进食与叼物等动作。
+- `breeds/` 下的 30 款原有猫咪使用透明 PNG，13 款新猫咪以 `.lwskin` 保存。每张按 4 行 4 列排布，包含坐姿、歪头、眨眼、行走、站立、炸毛、趴下、睡觉、举爪、进食与叼物等动作。
 - 新猫咪可直接使用恢复出的 `.lwskin` 文件，也可以提供同名透明 PNG，构建时优先打包自备 PNG。`tools/PackSkins.cs` 保持图集宽高，用 Windows 系统 JPEG 编码保存颜色，去掉极低透明度的底噪后无损压缩透明通道。解码见 [SkinTexture.cs](../app/SkinTexture.cs)。
 - `original/` 下有 `cat.png`、`look.png`、`gifts.png` 和 `walk.png`。前两者为 2 × 2，后两者为 3 × 3。
 - `app.ico` 是 Windows 应用图标。布局数据 `frames.txt` 每行依次保存帧名、左边界、上边界、宽和高。制作不同尺寸的图集时可用 [Frames.cs](../tools/Frames.cs) 重新计算坐标，并在 [WearFit.cs](../app/WearFit.cs) 校准头饰和领饰位置。

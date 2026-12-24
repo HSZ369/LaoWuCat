@@ -68,12 +68,16 @@ namespace LaoWuCat
                 try {
                     Check((bool)saved("AutoCheck") && (bool)saved("NewsAlert") && !unread(),"fresh profile checks automatically, notifications enabled");
                     // The check may run against the old client's copy as well as the new one.
-                    int rate=deployed<new Version(8,0,2)||deployed>=new Version(8,3,0)?100:1000;
                     var model=state.GetType();
+                    // Both 8.3.0 builds must accept 8.3.1, including the build
+                    // whose save predates the new per-hundred counter.
+                    bool perHundred=deployed<new Version(8,0,2)||deployed>=new Version(8,3,1)||
+                        (deployed==new Version(8,3,0)&&model.GetProperty("PriorTicketGap")!=null);
+                    int rate=perHundred?100:1000;
                     Check((int)model.GetField("TicketCost").GetRawConstantValue()==rate,
                         "embedded "+deployed+" client awards one ticket per "+rate);
                     var sample=Activator.CreateInstance(model);
-                    foreach(long total in new long[]{rate-1,rate,1000,1099,1100}){
+                    foreach(long total in new long[]{99,100,999,1000,1099,1100}){
                         model.GetField("Total").SetValue(sample,total);
                         Check((long)model.GetProperty("Tickets").GetValue(sample,null)==3+total/rate,
                             "fresh "+deployed+" ticket balance after "+total+" keys");

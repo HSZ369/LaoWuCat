@@ -213,7 +213,8 @@ namespace LaoWuCat
             return c;
         }
         void Dismiss(){if(mask!=null)root.Children.Remove(mask);mask=null;modal=false;
-            foreach(FrameworkElement e in root.Children)e.IsEnabled=true;}
+            foreach(FrameworkElement e in root.Children)e.IsEnabled=true;
+            if(rps!=null&&ViewingArena&&sub!=1)RpsChanged();}
         void Ask(string title,string note,string accept,Action yes)
         {
             var c=Dialog(title,218);

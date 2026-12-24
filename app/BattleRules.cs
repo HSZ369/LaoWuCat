@@ -26,7 +26,7 @@ namespace LaoWuCat
         internal const int TypingCap=5*BonusCap*BonusCap;
 
         // Stable point values keep an existing collection's score intact when
-        // the catalogue grows. The 39 non-starters in 8.2.0 add up to 450.
+        // the catalogue grows. The 39 non-starters in 8.3.1 add up to 450.
         static readonly int[] SkinPoints={7,8,11,14,17};
         internal static int CollectionPoints(int rank)
         {
@@ -41,7 +41,7 @@ namespace LaoWuCat
             if(s.Inventory!=null)foreach(var cat in Catalog.Cats){
                 if(!s.Owns(cat))continue;
                 skins++;
-                if(cat.Id=="orange"||cat.Id=="blue"||cat.Id=="lihua")continue;
+                if(cat.Id=="orange"||cat.Id=="blue"||cat.Id=="lihua"||cat.IsFreeSkin)continue;
                 collection+=CollectionPoints(cat.Rank);
             }
             // Point n unlocks at exactly 5*n*n lifetime releases. Bound the

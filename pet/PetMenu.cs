@@ -130,7 +130,7 @@ namespace LaoWuCat
             Menu.MaxHeight=Math.Max(144,area.Height-22);
             Add(Menu,Windows,"打开小窗","老吴的猫","panel",false);
             Add(Menu,CatHead,"切换猫咪皮肤",Catalog.NameOf(data.Skin),"skins",false);
-            Add(Menu,Spark,"新皮肤","预览 "+Catalog.AddedCats.Length+" 款","new-skins",false);
+            Add(Menu,Spark,"新皮肤","预览 "+Catalog.RecentCats.Length+" 款","new-skins",false);
             Add(Menu,Shirt,"装饰衣橱","试戴 · 搭配","closet",false);
             Divider(Menu);
             Add(Menu,PetChrome.Paw,"AI 对练","单机开打","practice",false);
@@ -156,13 +156,13 @@ namespace LaoWuCat
             Add(Menu, Windows, "打开小窗", "双击猫咪", "panel", false);
             var skins=Add(Menu,CatHead,"切换猫咪皮肤",Catalog.NameOf(data.Skin)+"  ›",null,false);
             Add(skins,Shirt,"进入皮肤衣橱","试穿","skins",false);
-            Add(skins,Spark,"新皮肤","预览 "+Catalog.AddedCats.Length+" 款","new-skins",false);
+            Add(skins,Spark,"新皮肤","预览 "+Catalog.RecentCats.Length+" 款","new-skins",false);
             Divider(skins);
             foreach(var cat in Catalog.Cats.Where(data.Owns)
-                .OrderByDescending(c=>c.Id==data.Skin).ThenByDescending(c=>c.IsNewCat))
+                .OrderByDescending(c=>c.Id==data.Skin).ThenByDescending(c=>c.IsFreeSkin).ThenByDescending(c=>c.IsNewCat))
             {
                 bool worn=data.Skin==cat.Id;
-                Add(skins,worn?Check:CatHead,cat.Name,worn?"当前":"×"+data.Qty(cat.Id),"skin:"+cat.Id,worn);
+                Add(skins,worn?Check:CatHead,cat.Name,worn?"当前":cat.IsFreeSkin?"免费":"×"+data.Qty(cat.Id),"skin:"+cat.Id,worn);
             }
             Add(Menu,Shirt,"装饰衣橱","试戴 · 搭配","closet",false);
             Add(Menu,PetChrome.Paw,"AI 对练","单机开打","practice",false);

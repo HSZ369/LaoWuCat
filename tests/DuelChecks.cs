@@ -36,9 +36,10 @@ namespace LaoWuCat
         internal static void DuelTests()
         {
             var ui=Dispatcher.CurrentDispatcher;
-            var a=Veteran();var b=new PetState{Skin="blue"};
+            var a=Veteran();var b=new PetState{Skin="round"};
             var card=new DuelPlayer(a).Card();
             Check(card=="P|2|1000|sun|h75|n8|e12|p72"&&!card.Contains(a.Total.ToString()),"only outfit and power");
+            Check(new DuelPlayer(b).Card()=="P|2|100|orange||||","round uses the original 8.2 and 8.3.0 wire format");
             foreach(string bad in new[]{"","P","P|1|300|blue||||","P|2|1001|blue||||","P|2|-3|blue||||",
                 "P|2|150|blue|g1|||","P|2|150|blue|h10000|||","P|2|145|notacat||||","P|2|200|blue|||||extra"})
                 Check(DuelPlayer.Parse(bad.Split('|'))==null,"invalid opponent card");
@@ -53,7 +54,8 @@ namespace LaoWuCat
                 AwaitDuel(()=>x.Phase==DuelPhase.Fighting&&y.Phase==x.Phase,"auto-play without initial input");
                 Check(x.Me.Power==1000&&y.Me.Power==100&&y.Other.Look.Neck=="n8"&&x.Code=="","snapshot transferred");
                 b.Total=2000000;b.Skin="orange";
-                Check(y.Me.Power==100&&y.Me.Look.Skin=="blue"&&x.Other.Power==100,"locked card throughout room");
+                Check(y.Me.Power==100&&y.Me.Look.Skin=="round"&&x.Other.Look.Skin=="orange"&&
+                    x.Other.Card()==y.Me.Card()&&x.Other.Power==100,"manual-room fallback with a locked round skin and identical seed card");
                 for(int m=1;m<=2;m++){
                     x.Accept();y.Accept();
                     Check(x.Match==m&&y.Match==m&&!x.Ready&&!x.PeerReady&&x.Won!=y.Won&&x.Won==x.Fight.LeftWon,"opposing seats");
@@ -76,7 +78,7 @@ namespace LaoWuCat
                 Check(a.DuelWins==b.DuelLosses&&a.DuelLosses==b.DuelWins&&a.DuelWins+a.DuelLosses==2,"one record per match");
                 AwaitDuel(()=>x.ElapsedMs==ClipTime(x),"one side finished before disconnect");
                 y.Dispose();AwaitDuel(()=>x.Phase==DuelPhase.Closed&&!x.Active,"disconnect ends room");
-                Check(played==2&&a.Tickets==tickets&&a.Inventory.Count==342&&a.Total==50987123&&a.Pity==0&&a.Draws==0,"interrupted match no penalty");
+                Check(played==2&&a.Tickets==tickets&&a.Inventory.Count==343&&a.Qty("round")==1&&a.Total==50987123&&a.Pity==0&&a.Draws==0,"interrupted match no penalty");
             }
             var folder=Path.GetFullPath("work/duel-"+Guid.NewGuid().ToString("N"));
             var profile=new Profile(folder);

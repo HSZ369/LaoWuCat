@@ -94,8 +94,10 @@ namespace LaoWuCat
                 x.ChatDelivered+=(p,id,ok)=>{Check(ui.CheckAccess()&&p==y.Id,"delivery UI and peer");ax.Add(ok);};
                 y.ChatDelivered+=(p,id,ok)=>{Check(ui.CheckAccess()&&p==x.Id,"delivery UI and peer");ay.Add(ok);};
                 Check(!x.CanChat(y.Id)&&!y.CanChat(x.Id),"offline chat disabled");
-                x.Tick(PresenceCard("小橘"));y.Tick(PresenceCard("云朵"));
+                var round=PresenceCard("小橘");round.Skin="round";
+                x.Tick(round);y.Tick(PresenceCard("云朵"));
                 WaitPresence(()=>readyX&&readyY,"chat capability signalled on both peers",5000);
+                Check(y.Peers.Length==1&&y.Peers[0].Skin=="round","one real avatar for a chat-capable round peer");
                 string mid=Guid.NewGuid().ToString("N"),big=new string('猫',300),reply="好友收到 🐈🤣🥰🥹🫠🫶🫡🤝\n第二行 | 你好";
                 foreach(var bad in new[]{null,"","   ","x\t","bad\r\n","\ud801",big+"!"})
                     Check(!x.SendChat(y.Id,mid,bad),"reject invalid text");

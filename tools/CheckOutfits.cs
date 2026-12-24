@@ -137,6 +137,18 @@ static class CheckOutfits
         return (long)state.GetType().GetProperty(name,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic)
             .GetValue(state,null);
     }
+    static int TicketRate(Assembly app)
+    {
+        // 8.3.0 existed with two rates. Only its later model persists the gap.
+        var model=app.GetType("LaoWuCat.PetState",true);
+        var version=app.GetName().Version;
+        bool modern=version>=new Version(8,3,1)||
+            (version.ToString(3)=="8.3.0"&&model.GetProperty("PriorTicketGap")!=null);
+        int rate=modern?100:1000;
+        if((int)model.GetField("TicketCost").GetRawConstantValue()!=rate)
+            throw new Exception("Unexpected ticket rate in "+version);
+        return rate;
+    }
     static void CheckBalance(object state,int rate,long expected,long progress,string phase)
     {
         long actual=Amount(state,"Tickets"),earned=Amount(state,"TicketProgress");
@@ -147,30 +159,42 @@ static class CheckOutfits
     }
     static void CheckEarlierCredit(Assembly previous,Assembly app,string root)
     {
-        // A pre-8.0.2 file had no LegacyTicketCredit. Exercise both the direct
-        // upgrade and the real old executable's conversion of exactly that file.
+        int priorRate=TicketRate(previous);
+        string target=app.GetName().Version.ToString(3);
         foreach(string route in new[]{"fresh","direct","already-paid","mixed"}){
             string folder=Path.Combine(root,route);
             Directory.CreateDirectory(folder);
-            if(route!="fresh")File.WriteAllText(Path.Combine(folder,"home-v8.json"),"{\"Total\":4219,\"Draws\":1}");
             bool via=route=="already-paid"||route=="mixed",mixed=route=="mixed";
+            // A pre-8.0.2 save had no credit. If the previous package already
+            // runs the new rule, give it an earlier 1000-key record to convert.
+            if(route!="fresh"){
+                string data=via&&priorRate==100?
+                    "{\"Total\":"+(mixed?6299:4219)+",\"Draws\":1,\"LegacyTicketCredit\":38}":
+                    "{\"Total\":4219,\"Draws\":1}";
+                File.WriteAllText(Path.Combine(folder,"home-v8.json"),data);
+            }
             if(via){
                 var old=ReadState(previous,folder);
-                CheckBalance(old,1000,44,219,"8.0.1 credit in "+previous.GetName().Version);
                 if(Amount(old,"LegacyTicketCredit")!=38)throw new Exception("Missing original 100-key credit");
-                if(mixed)old.GetType().GetField("Total").SetValue(old,6299L);
+                if(priorRate==1000){
+                    CheckBalance(old,1000,44,219,"8.0.1 credit in "+previous.GetName().Version);
+                    if(mixed)old.GetType().GetField("Total").SetValue(old,6299L);
+                }
                 WriteState(previous,folder,old);
-                CheckBalance(ReadState(previous,folder),1000,mixed?46:44,mixed?299:219,"previous "+route);
+                CheckBalance(ReadState(previous,folder),priorRate,mixed?(priorRate==100?48:46):44,
+                    (mixed?6299:4219)%priorRate,"previous "+route);
             }
             var state=ReadState(app,folder);
             if(route=="fresh"){
                 state.GetType().GetField("Total").SetValue(state,4219L);
                 state.GetType().GetField("Draws").SetValue(state,1);
             }
-            CheckBalance(state,100,mixed?48:44,mixed?99:19,"8.3.0 "+route);
+            CheckBalance(state,100,mixed?48:44,mixed?99:19,target+" "+route);
+            if(app.GetName().Version>=new Version(8,3,1))CheckRound(state,1,true);
             WriteState(app,folder,state);
             state=ReadState(app,folder);
-            CheckBalance(state,100,mixed?48:44,mixed?99:19,"8.3.0 reopened "+route);
+            CheckBalance(state,100,mixed?48:44,mixed?99:19,target+" reopened "+route);
+            if(app.GetName().Version>=new Version(8,3,1))CheckRound(state,1,true);
             if(Amount(state,"PriorTicketGap")!=(mixed?16:0)||Amount(state,"LegacyTicketCredit")!=(via?38:0))
                 throw new Exception("Historical conversion changed for "+route);
             if(!mixed)continue;
@@ -181,14 +205,66 @@ static class CheckOutfits
             if(Amount(again,"PriorTicketGap")!=16)throw new Exception("Gap changed on later restart");
         }
     }
+    static void CheckRound(object state,int count,bool unread)
+    {
+        var items=(Dictionary<string,int>)Field(state,"Inventory");
+        var badges=(List<string>)Field(state,"NewItems");
+        if(!items.ContainsKey("round")||items["round"]!=count||badges.Count(id=>id=="round")!=(unread?1:0))
+            throw new Exception("Unexpected round stack or badge");
+    }
+    static void CheckFreeCat(Assembly app,Type catalog,Array cats,Array pool)
+    {
+        var all=Index(app);
+        var free=all["round"];
+        var drawCats=((Array)catalog.GetField("DrawCats").GetValue(null)).Cast<object>().Select(ItemId).ToArray();
+        var gifts=((Array)catalog.GetField("Gifts").GetValue(null)).Cast<object>().Select(ItemId).ToArray();
+        if(all.Count!=379||cats.Length!=43||ItemId(cats.GetValue(42))!="round"||
+            (int)Field(free,"Group")!=0||(int)Field(free,"Number")!=42||(bool)Field(free,"IsNewCat")||
+            (int)free.GetType().GetProperty("Rank").GetValue(free,null)!=0||
+            !(bool)free.GetType().GetProperty("IsFreeSkin").GetValue(free,null))
+            throw new Exception("Missing free ordinary 43rd cat");
+        if(drawCats.Length!=42||!cats.Cast<object>().Take(42).Select(ItemId).SequenceEqual(drawCats)||
+            !pool.Cast<object>().Where(i=>(int)Field(i,"Group")==0).Select(ItemId).SequenceEqual(drawCats)||
+            gifts.Length!=36||!new HashSet<string>(pool.Cast<object>().Select(ItemId).Concat(gifts))
+                .SetEquals(all.Keys.Where(id=>id!="round")))
+            throw new Exception("Unexpected cat, accessory or gift pool");
+        var state=Activator.CreateInstance(app.GetType("LaoWuCat.PetState",true));
+        CheckRound(state,1,true);
+        if((long)Amount(state,"Tickets")!=3||(int)Field(state,"Draws")!=0||(int)Field(state,"Pity")!=0)
+            throw new Exception("New starter cost tickets or changed pity");
+        var stock=(Dictionary<string,int>)Field(state,"Inventory");
+        stock["round"]=4;
+        var rewards=app.GetType("LaoWuCat.Rewards",true);
+        var game=Activator.CreateInstance(rewards,new object[]{state,new Random(831)});
+        var slots=Array.CreateInstance(free.GetType(),3);
+        for(int i=0;i<3;i++)slots.SetValue(free,i);
+        var fill=(System.Collections.IList)rewards.GetMethod("Fill").Invoke(game,new object[]{0,slots});
+        if((int)rewards.GetMethod("Available").Invoke(game,new object[]{0})!=0||fill.Count!=0||
+            rewards.GetMethod("Fuse").Invoke(game,new object[]{slots})!=null||stock["round"]!=4)
+            throw new Exception("A free cat entered fusion");
+        // A completed accessory album forces the actual random fallback to cats.
+        foreach(var item in pool)if((int)Field(item,"Group")!=0)stock[ItemId(item)]=1;
+        state.GetType().GetField("Total").SetValue(state,1000000L);
+        var seen=new HashSet<string>();
+        var draw=rewards.GetMethod("Draw");
+        for(int i=0;i<400;i++){
+            var prizes=(Array)draw.Invoke(game,new object[]{10});
+            if(prizes.Length!=10)throw new Exception("Unexpected ticket balance in release draw test");
+            foreach(var item in prizes)seen.Add(ItemId(item));
+        }
+        if(!seen.SetEquals(drawCats)||stock["round"]!=4)throw new Exception("Real lottery does not match its 42 advertised cats");
+        Console.WriteLine("PASS 43 cats, 300 accessories and 36 gifts; 4000 draws reached exactly 42 cats; round excluded from fusion");
+    }
     static void CheckCollector(Assembly app,string oldPath,string oldHash)
     {
         var previous=OpenPackage(Path.GetFullPath(oldPath),oldHash);
         var old=Index(previous);var current=Index(app);
-        bool duel=app.GetName().Version.ToString(3)=="8.1.0"||app.GetName().Version.ToString(3)=="8.1.1"||app.GetName().Version.ToString(3)=="8.2.0"||app.GetName().Version.ToString(3)=="8.3.0";
+        bool duel=app.GetName().Version>=new Version(8,1,0);
+        bool round=app.GetName().Version>=new Version(8,3,1);
         bool skins=app.GetName().Version.ToString(3)=="8.0.6";
-        int expectedOld=duel?378:skins?366:246,retainedCount=duel?342:skins?330:210,expectedNew=duel?0:skins?12:120;
+        int expectedOld=duel?378:skins?366:246,retainedCount=duel?342:skins?330:210,expectedNew=round?1:duel?0:skins?12:120;
         if(old.Count!=expectedOld||current.Count!=expectedOld+expectedNew)throw new Exception("Unexpected catalog length");
+        if(round&&!current.Keys.Except(old.Keys).SequenceEqual(new[]{"round"}))throw new Exception("Unexpected new item ID");
         foreach(var oldItem in old.Values){
             var entry=current[ItemId(oldItem)];
             foreach(var key in new[]{"Group","Number","Name","At"})
@@ -207,21 +283,29 @@ static class CheckOutfits
         }
         ((List<string>)Field(prior,"NewItems")).Clear();
         prior.GetType().GetField("Total").SetValue(prior,9500123L);
+        if(round){
+            prior.GetType().GetField("DuelWins").SetValue(prior,14);
+            prior.GetType().GetField("DuelLosses").SetValue(prior,6);
+            prior.GetType().GetField("Pity").SetValue(prior,8);
+            prior.GetType().GetField("Skin").SetValue(prior,"sun");
+        }
         WriteState(previous,folder,prior);
-        CheckBalance(ReadState(previous,folder),1000,9503,123,"real "+previous.GetName().Version+" save");
+        int oldRate=TicketRate(previous),rate=TicketRate(app);
+        CheckBalance(ReadState(previous,folder),oldRate,3+9500123L/oldRate,9500123%oldRate,"real "+previous.GetName().Version+" save");
         var owner=ReadState(app,folder);
-        bool hundred=app.GetName().Version>=new Version(8,3,0);
-        long initial=hundred?9504:9503;
-        int rate=hundred?100:1000;
+        long gap=rate==100&&oldRate==1000?85500:0;
+        long initial=3+9500123L/rate-gap;
         CheckBalance(owner,rate,initial,9500123%rate,"real "+app.GetName().Version+" first load");
-        if(hundred&&Amount(owner,"PriorTicketGap")!=85500)throw new Exception("Incorrect historical ticket gap");
+        if(rate==100&&Amount(owner,"PriorTicketGap")!=gap)throw new Exception("Incorrect historical ticket gap");
         var retained=(Dictionary<string,int>)Field(owner,"Inventory");
         var badges=(List<string>)Field(owner,"NewItems");
-        if(badges.Count!=0||retained.Count!=retainedCount||inventory.Any(p=>retained[p.Key]!=p.Value))
+        int granted=round?1:0;
+        if(badges.Count!=granted||retained.Count!=retainedCount+granted||inventory.Any(p=>retained[p.Key]!=p.Value))
             throw new Exception("Prior inventory or badge changed");
+        if(round)CheckRound(owner,1,true);
         var pool=Activator.CreateInstance(app.GetType("LaoWuCat.Rewards",true),new object[]{owner,new Random(804)});
         var draw=pool.GetType().GetMethod("Draw");
-        var missing=new HashSet<string>(current.Keys.Except(old.Keys));
+        var missing=new HashSet<string>(current.Keys.Except(old.Keys).Where(id=>id!="round"));
         int tickets=0;
         while(missing.Count!=0&&tickets<8000){
             var item=((Array)draw.Invoke(pool,new object[]{1})).GetValue(0);tickets++;
@@ -239,8 +323,22 @@ static class CheckOutfits
         if(saved.Count!=retainedCount+expectedNew||retained.Any(pair=>saved[pair.Key]!=pair.Value))
             throw new Exception("Counts changed on reopen");
         CheckBalance(restored,rate,initial-tickets,9500123%rate,"real collector restart");
-        if(hundred)CheckEarlierCredit(previous,app,folder);
-        Console.WriteLine("PASS fully collected "+previous.GetName().Version+" save, drew all "+expectedNew+" new items in "+tickets+" rolls, "+saved.Count+" stacks persisted");
+        if(round){
+            CheckRound(restored,1,true);
+            ((List<string>)Field(restored,"NewItems")).Remove("round");
+            WriteState(app,folder,restored);
+            var seen=ReadState(app,folder);
+            CheckRound(seen,1,false);
+            if((int)Field(seen,"Draws")!=0||(int)Field(seen,"Pity")!=8||(string)Field(seen,"Skin")!="sun"||
+                (int)Field(seen,"DuelWins")!=14||(int)Field(seen,"DuelLosses")!=6)
+                throw new Exception("Round changed draws, pity, worn skin or duel history");
+            ((Dictionary<string,int>)Field(seen,"Inventory"))["round"]=4;
+            WriteState(app,folder,seen);
+            CheckRound(ReadState(app,folder),4,false);
+            Console.WriteLine("PASS free round granted once, badge dismissal and pre-existing copies retained");
+        }
+        if(rate==100)CheckEarlierCredit(previous,app,folder);
+        Console.WriteLine("PASS fully collected "+previous.GetName().Version+" save, "+granted+" free, "+tickets+" rolls, "+saved.Count+" stacks persisted");
     }
     [STAThread]static int Main(string[] args)
     {
@@ -260,9 +358,11 @@ static class CheckOutfits
             var sizes=items.Cast<object>().GroupBy(i=>(int)group.GetValue(i)).OrderBy(g=>g.Key).Select(g=>g.Count()).ToArray();
             Console.WriteLine("Client "+app.GetName().Version+" catalog "+string.Join("/",sizes));
             var version=app.GetName().Version.ToString(3);
-            if(version!="8.0.3"&&version!="8.0.4"&&version!="8.0.5"&&version!="8.0.6"&&version!="8.1.0"&&version!="8.1.1"&&version!="8.2.0"&&version!="8.3.0")throw new Exception("Unexpected release "+version);
-            var expected=version=="8.0.3"?new[]{30,46,40,34,60}:new[]{version=="8.0.6"||version=="8.1.0"||version=="8.1.1"||version=="8.2.0"||version=="8.3.0"?42:30,76,70,64,90};
+            if(!new[]{"8.0.3","8.0.4","8.0.5","8.0.6","8.1.0","8.1.1","8.2.0","8.3.0","8.3.1"}.Contains(version))
+                throw new Exception("Unexpected release "+version);
+            var expected=version=="8.0.3"?new[]{30,46,40,34,60}:new[]{app.GetName().Version>=new Version(8,0,6)?42:30,76,70,64,90};
             if(!sizes.SequenceEqual(expected))throw new Exception("Release catalog mismatch");
+            if(version=="8.3.1")CheckFreeCat(app,catalog,cats,items);
             visual=app.GetType("LaoWuCat.CatVisual",true);
             pose=visual.GetMethod("Pose");
             prop=visual.GetMethod("SetProp");

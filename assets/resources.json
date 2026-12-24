@@ -206,74 +206,80 @@
   {
     "name": "apricot.lwskin",
     "location": "assets/breeds/apricot.lwskin",
-    "size": 492961,
-    "sha256": "64600D39D7890FE5510070846FD299ABE7D0B95B7E1A374F5A565C7ACEEFB391"
+    "size": 456707,
+    "sha256": "C8F6EADDD0DF211C5EDF220636E40EF4C1EC11C39422F2E4F99E7A8AA78EB4EA"
   },
   {
     "name": "tux.lwskin",
     "location": "assets/breeds/tux.lwskin",
-    "size": 472881,
-    "sha256": "C4526E6542ED78FF669D7D976E851EA9F829D738C365DE198E8ECAA66BC4C051"
+    "size": 438316,
+    "sha256": "E5EC4D77CE2500C1D6191F6559311AE851C52CC18A47C984682DD07204263354"
   },
   {
     "name": "curl.lwskin",
     "location": "assets/breeds/curl.lwskin",
-    "size": 553974,
-    "sha256": "1D98F44703E4B85BF32E6C2AD8007799D5335A57A55F2169E93A79691676A93C"
+    "size": 516136,
+    "sha256": "1975FFC74ED729BC4E242BC47A194A7AC8D73197C23FC9F5D1731C08B5A1A56B"
   },
   {
     "name": "selkirk.lwskin",
     "location": "assets/breeds/selkirk.lwskin",
-    "size": 584168,
-    "sha256": "57315F39B94E84536C209809BBBC89F46B48EEF7A719A6DCA431FFF53115763C"
+    "size": 536062,
+    "sha256": "5A1678508B670F518AD6E5B55D7926E55D098DBB4BE10FD5DF8098877BEA1683"
   },
   {
     "name": "matcha.lwskin",
     "location": "assets/breeds/matcha.lwskin",
-    "size": 558105,
-    "sha256": "4F765427E0E3072DDA93E1EB992EADE87F18F36B1854F173FFD8981123104290"
+    "size": 515297,
+    "sha256": "BFC2E24BAAD40CF7B96D5FE97CA4AC1E4633205D77197259A1633FA94501D16B"
   },
   {
     "name": "taro.lwskin",
     "location": "assets/breeds/taro.lwskin",
-    "size": 587149,
-    "sha256": "9CBACF64C773CF8AB82D953E4C3D693418A041BFB46D7785EE03EC6EC0ED826F"
+    "size": 548218,
+    "sha256": "1CC3EEE59C5002AF307CE652526140CE64F5628AF4C88EBE70AD66EDFD41C24B"
   },
   {
     "name": "berry.lwskin",
     "location": "assets/breeds/berry.lwskin",
-    "size": 469068,
-    "sha256": "FA9D1C149F6FE61AE7FC54AC02CA6E171D1712D9631F6F57924708EA3F1C7F44"
+    "size": 437314,
+    "sha256": "E55BE11D4A4C2B79A0E028D7A5A0666CCF9F98870FA1F15860234C6FBE5274F0"
   },
   {
     "name": "pudding.lwskin",
     "location": "assets/breeds/pudding.lwskin",
-    "size": 559322,
-    "sha256": "05CA7BF9EE7869D30EC5BEA502CF44DC3ACAC4710CBE902BEA0AFE435CA3253E"
+    "size": 515768,
+    "sha256": "78A1DC4BCEDC2AE92CFC041E82737C7B91C7744D3FC91680C62EEB600C01024E"
   },
   {
     "name": "qinghua.lwskin",
     "location": "assets/breeds/qinghua.lwskin",
-    "size": 616777,
-    "sha256": "B29A5F31A52EB522AACC70E24CBEAD3205D834C8B62A4ABCC2456E82B3A76721"
+    "size": 498686,
+    "sha256": "51E88D3ABF49704AFD11EFC9F6F5870EFEEFBB9D980A36F77BAA2FF70F159D54"
   },
   {
     "name": "maple.lwskin",
     "location": "assets/breeds/maple.lwskin",
-    "size": 620118,
-    "sha256": "B377D8FD4748EE16C342AF3933C35B255D7B53603CF423534FC19F7BB7C8B3BC"
+    "size": 573443,
+    "sha256": "0F14F6D8691395CF101E008C2BD2993785B70C7F5D3B6F933EB428E53444D43C"
   },
   {
     "name": "ink.lwskin",
     "location": "assets/breeds/ink.lwskin",
-    "size": 571248,
-    "sha256": "EAB2BC7E967A1ED996BAC454D40ADC40C69ABE42B51DDC465C122A6EF6E68509"
+    "size": 532896,
+    "sha256": "4C2E39F5C8389562C3B87EAD1F4F146B8E76E935C58931022CABE16717362AE2"
   },
   {
     "name": "sun.lwskin",
     "location": "assets/breeds/sun.lwskin",
-    "size": 554021,
-    "sha256": "433F4D62B4F57DE45C312B6D4D5AAF68F6454228573C42CB2AE51412EF98D6F4"
+    "size": 479976,
+    "sha256": "CE86C1D4191DC276A0711AE304AE04D9CDA5A96570F5006FFCCF2D2A7D59C6FA"
+  },
+  {
+    "name": "round.lwskin",
+    "location": "assets/breeds/round.lwskin",
+    "size": 549286,
+    "sha256": "962CAD68F3DB329441F50EFDB5B3B2D88DC14040C51FFF0EBE69072C352E7916"
   },
   {
     "name": "app.ico",
@@ -284,7 +290,7 @@
   {
     "name": "frames.txt",
     "location": "assets/frames.txt",
-    "size": 17286,
-    "sha256": "557330BBFFFEEC757A89DE6B39D8C400EE6ADAEEFF81A1862CB5F8D3318550EB"
+    "size": 17684,
+    "sha256": "CB7BAC0DEF7339615866DE555D64629EB764D9A3A938A8C01EC615AD5758C674"
   }
 ]

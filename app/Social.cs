@@ -137,7 +137,7 @@ namespace LaoWuCat
             if(ViewingArena&&!modal){
                 UpdateLobbyStatus();
                 if(sub==1)UpdateBoard();
-                else if(sub==0)UpdateFriends();
+                else if(sub==0||sub==3)UpdateFriends();
             }
         }
         void PresenceChanged()
@@ -155,7 +155,7 @@ namespace LaoWuCat
                 popups.ShowInvite(request,delegate(bool yes){
                     if(host.Closed||presence!=p||p.Incoming==null||p.Incoming.Id!=request.Id)return;
                     p.Answer(yes&&!BusyHere);
-                });
+                },false,p.RpsInvitation);
             }
             // Coalesce bursts of peer changes. Don't rebuild the window, close
             // a dialog or replace the button that is under the user's mouse.
@@ -165,12 +165,12 @@ namespace LaoWuCat
                 refreshQueued=false;
                 if(!host.Closed&&ViewingArena&&!modal){
                     UpdateLobbyStatus();
-                    if(sub==0)UpdateFriends();
+                    if(sub==0||sub==3)UpdateFriends();
                     else if(sub==1)UpdateBoard();
                 }
             }),DispatcherPriority.Background);
         }
-        void SendInvitation(string id)
+        void SendInvitation(string id,bool guess=false)
         {
             var p=presence;
             if(p==null||BusyHere||host.Closed)return;
@@ -178,15 +178,16 @@ namespace LaoWuCat
             if(HasInvitation){Toast("当前已有邀请，请先处理。");return;}
             var peer=p.Peers.FirstOrDefault(v=>v.Id==id);
             if(peer==null||peer.Busy){Toast("好友已离线或正在忙。");return;}
-            p.Invite(id);
+            if(guess)p.InviteRps(id);else p.Invite(id);
             UpdateFriends();
         }
         void PlayFriend(LanLink link,bool hosting,LanPlayer peer)
         {
             if(host.Closed||presence==null||BusyHere){link.Dispose();return;}
-            if(room!=null)CloseArena();
+            if(room!=null||rps!=null)CloseArena();
             popups.HideInvite();invitedBy=null;
             if(page==5&&modal)Dismiss();
+            if(link.IsRps){BeginRps(link,hosting,peer);return;}
             opponentId=peer.Id;
             var game=new LanDuel(Dispatcher,link,hosting,s,peer.Name);
             AttachRoom(game);

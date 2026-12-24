@@ -204,14 +204,14 @@ namespace LaoWuCat
             }),16,12);
             Text(c,title,50,12,234,16,Ink,true);
         }
-        internal void ShowInvite(LanPlayer player,Action<bool> reply,bool rematch=false)
+        internal void ShowInvite(LanPlayer player,Action<bool> reply,bool rematch=false,bool rps=false)
         {
             if(reply==null)throw new ArgumentNullException("reply");
             if(disposed||HasInvite||player==null){reply(false);return;}
             Close(null);
-            card=new Card("好友约战",224);
+            card=new Card(rps?"猜拳邀请":"好友约战",224);
             var c=card.Body;
-            Header(c,rematch?"好友想再来一局":"好友约战",false);
+            Header(c,rps?"好友邀你猜拳":rematch?"好友想再来一局":"好友约战",false);
             Box(c,16,48,308,84,15,null).Background=Art.Fade("#123E3A","#23795F",12);
             At(c,new Artwork(308,84,308,84,d=>{
                 d.PushClip(new RectangleGeometry(new Rect(0,0,308,84),15,15));
@@ -226,12 +226,12 @@ namespace LaoWuCat
             Portrait(c,player,29,57,66,"#FFEAB8");
             FitLine(c,new TextBlock{Text=NameOf(player),FontFamily=card.FontFamily,Foreground=Art.B(White),
                 FontSize=18,FontWeight=FontWeights.Bold},115,75,162,30,false);
-            Text(c,"战力 "+player.Power.ToString(CultureInfo.InvariantCulture),135,94,74,13,"#FFEDAE",true);
+            Text(c,rps?"先得 3 分":"战力 "+player.Power.ToString(CultureInfo.InvariantCulture),135,94,74,13,"#FFEDAE",true);
             if(!string.IsNullOrEmpty(player.Id)){
                 Box(c,208,98,1,12,0,"#55FFFFFF");
                 Text(c,ShortId(player),221,94,90,13,"#C7F3D8",true);
             }
-            Text(c,"同意后，两只猫会在桌面自动开打。",18,143,304,13,Sub);
+            Text(c,rps?"每轮 5 秒，来不及选会由 AI 代出。":"同意后，两只猫会在桌面自动开打。",18,143,304,13,Sub);
             ButtonAt(c,16,172,104,36,"拒绝",()=>Close(false),"#EDF2EE",Ink);
             ButtonAt(c,130,172,194,36,"同意",()=>Close(true));
             Present(card,0,reply);

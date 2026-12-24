@@ -204,7 +204,7 @@ namespace LaoWuCat
             if(name.StartsWith("skin:",StringComparison.Ordinal)){
                 var cat=Catalog.Find(name.Substring(5));
                 if(cat!=null && cat.Group==0 && data.Qty(cat.Id)>0){
-                    data.Skin=cat.Id;RefreshPet();Notify();Say("今天是"+cat.Name);
+                    data.Skin=cat.Id;data.NewItems.Remove(cat.Id);RefreshPet();Notify();Say("今天是"+cat.Name);
                 }
                 return;
             }

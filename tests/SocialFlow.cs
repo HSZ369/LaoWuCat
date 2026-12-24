@@ -22,6 +22,7 @@ namespace LaoWuCat
             var tick=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
             try{
                 h.S.LanEnabled=true;h.S.RankPopups=false;
+                if(args.Contains("round"))h.S.Skin="round";
                 p.ArenaTestSpeed=1;
                 p.TestLocalPort=int.Parse(args[2]);p.TestRemotePort=int.Parse(args[3]);
                 h.Save();p.StartSocial();p.Navigate(5);Pump(100);
@@ -41,7 +42,7 @@ namespace LaoWuCat
                 }
                 AwaitDuel(()=>p.OnBattlefield,"desktop battle",10000);
                 var game=p.CurrentRoom;
-                Console.WriteLine("started="+DateTime.UtcNow.ToString("O")+"; mine="+game.Me.Name+"; other="+game.Other.Name);
+                Console.WriteLine("started="+DateTime.UtcNow.ToString("O")+"; mine="+game.Me.Name+"; other="+game.Other.Name+"; mineSkin="+game.Me.Look.Skin+"; otherSkin="+game.Other.Look.Skin);
                 Check(game.DirectInvite&&game.Other.Name==name,"same name on match");
                 AssertPassThrough(p.Stage);long begin=h.S.Total;
                 for(int i=0;i<10;i++)h.OnKey();

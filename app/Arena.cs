@@ -16,7 +16,7 @@ namespace LaoWuCat
         DesktopFight battlefield;
         bool returnAfterFight;
         internal bool OnBattlefield {get{return battlefield!=null;}}
-        bool ArenaLive {get{return room!=null&&room.Active&&(!room.IsPractice||room.Phase!=DuelPhase.Finished);}}
+        bool ArenaLive {get{return RpsLive||(room!=null&&room.Active&&(!room.IsPractice||room.Phase!=DuelPhase.Finished));}}
 #if TEST
         internal bool LoopbackArena;
         internal int ArenaTestSpeed=1;
@@ -25,7 +25,7 @@ namespace LaoWuCat
 #endif
         internal void CloseArena()
         {
-            ClearRematch();opponentId=null;
+            StopRps();ClearRematch();opponentId=null;
             var old=room;room=null;
             if(old!=null)old.Dispose();
             StopFight();
@@ -34,17 +34,18 @@ namespace LaoWuCat
         void ResetArenaView()
         {
             arenaClock=arenaTotal=arenaKeys=arenaGap=arenaHistory=null;
-            typingMeter=null;lastBalance=-1;ResetLobbyView();
+            typingMeter=null;lastBalance=-1;ResetLobbyView();ResetRpsView();
         }
         void BackToArena(){CloseArena();Navigate(5);RefreshPresence();}
         void ExitArena()
         {
-            if(ArenaLive&&room.Phase==DuelPhase.Fighting&&!room.IsPractice){
+            if(room!=null&&ArenaLive&&room.Phase==DuelPhase.Fighting&&!room.IsPractice){
                 Ask("离开对战？","现在离开，双方会断开连接。这局不计胜负，也不会消耗皮肤或抽奖券。","退出对战",BackToArena);
             }else BackToArena();
         }
         void ArenaPage()
         {
+            if(rps!=null&&sub!=1){RpsPage();return;}
             var d=room;
             if(d==null||sub==1){ArenaLobby();return;}
             bool closed=d.Phase==DuelPhase.Closed;
@@ -122,7 +123,7 @@ namespace LaoWuCat
             L(help,"看猫咪自己出招",20,153,15,Ink,true);
             Paragraph(help,"两只猫各有 100 点生命。AI 会根据体力、血量和对手的动作决定是挥爪、飞扑、冲刺还是佯攻，也会格挡、闪避和反击。先把对方的生命打到 0 就赢。",20,181,352);
             L(help,"战力怎么算",20,263,15,Ink,true);
-            Paragraph(help,"基础 100 分。除初始三款外，皮肤从普通到传说每款加 7、8、11、14、17 分，重复和装饰不加分。打字越多，战力越高。皮肤和打字各最多加 450 分。",20,291,352);
+            Paragraph(help,"基础 100 分。除四款免费猫外，皮肤从普通到传说每款加 7、8、11、14、17 分，重复和装饰不加分。打字越多，战力越高。皮肤和打字各最多加 450 分。",20,291,352);
             L(help,"和朋友联机",20,370,15,Ink,true);
             Paragraph(help,"双方取名上线，点好友旁的「邀请」，对方同意后自动开打。看不到好友可用邀请码。双方看完才记战绩，不扣皮肤或抽奖券。",20,398,352);
             B(help,20,479,352,42,"知道了",Dismiss);
@@ -132,7 +133,7 @@ namespace LaoWuCat
             if(HasInvitation){Toast("请先处理当前的对战邀请。");return false;}
             if(string.IsNullOrEmpty(s.Nickname)){EditNickname();return false;}
             if(Updating||choosingUpdate){Toast("更新完成后再创建或加入房间。");return false;}
-            return room==null&&!host.Closed;
+            return room==null&&rps==null&&!host.Closed;
         }
         void CreateRoom()
         {
@@ -210,6 +211,8 @@ namespace LaoWuCat
         {
             if(host.Closed)return;
             if(HasInvitation){host.Open(5,0);Toast("请先处理当前的对战邀请。");return;}
+            if(RpsLive){host.Open(5,3);Toast("正在猜拳，请先完成本局");return;}
+            if(rps!=null)StopRps();
             if(room!=null&&(!room.Active||room.IsPractice&&room.Phase==DuelPhase.Finished))CloseArena();
             if(room!=null||Updating){
                 host.Open(5,0);

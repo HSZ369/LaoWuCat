@@ -145,6 +145,13 @@ namespace LaoWuCat
                 Click(frame,"新皮肤");
                 var initial=CurrentMotion(p);
                 Check(initial.Running&&initial.Frame==5,"default seated preview");
+                Click(p.mask,"免费赠送");
+                Check(Elements<TextBlock>(p.mask).Any(t=>t.Text=="圆头耄耋")&&
+                    !Elements<Button>(p.mask).Any(b=>AutomationProperties.GetName(b)=="去抽奖"),"free skin has no lottery gate");
+                p.DeskTestShot("round-free");
+                foreach(string face in new[]{"歪头","眯眼","舔鼻","哈气"})Click(p.mask,"预览"+face);
+                p.DeskTestShot("round-hiss");
+                Click(p.mask,"坐下");
                 for(int group=0;group<3;group++){
                     Click(p.mask,Desk.Series806[group]);
                     foreach(var cat in Catalog.AddedCats.Skip(group*4).Take(4)){
@@ -192,7 +199,7 @@ namespace LaoWuCat
                 for(int rank=0;rank<5;rank++){
                     Click(p.mask,Item.Tiers[rank]);
                     var ids=Elements<Button>(p.mask).Select(AutomationProperties.GetName).ToList();
-                    Check(Catalog.Cats.Where(i=>i.Rank==rank).All(i=>ids.Contains(i.Name)),"pool completeness "+rank);
+                    Check(!ids.Contains("圆头耄耋")&&Catalog.DrawCats.Where(i=>i.Rank==rank).All(i=>ids.Contains(i.Name)),"pool completeness "+rank);
                     if(rank==3)p.DeskTestShot("skins-pool");
                 }
                 Click(p.mask,"金乌曜夜");
@@ -205,7 +212,7 @@ namespace LaoWuCat
                 Click(frame,"新皮肤");
                 Check(Elements<Button>(p.mask).Any(b=>!b.IsEnabled&&AutomationProperties.GetName(b)=="当前皮肤"),"active state");
                 Click(p.mask,"关闭");
-                Console.WriteLine("PASS 12 skin previews, 12 themed previews, 5 moves, pause/hide/close, 42 pool entries, locked/owned/saved outfits");
+                Console.WriteLine("PASS gifted round skin and four expressions, 12 skin previews, 12 themed previews, 5 moves, pause/hide/close, 42 pool entries, locked/owned/saved outfits");
             }finally{
                 s.Paused=paused;s.Assign(before);s.Inventory=oldInventory;s.NewItems=marks.ToList();s.Recent=history.ToList();
                 host.Change();host.Save();
@@ -223,10 +230,10 @@ namespace LaoWuCat
             try{
                 CloverTrial(h);GalleryTrials(p,s);SkinGalleryTrials(h);
                 string[] ids={"apricot","h46","n40","e34","p60"};
-                int[] counts={12,30,30,30,30};
+                int[] counts={13,30,30,30,30};
                 for(int g=0;g<ids.Length;g++){
-                    var all=Catalog.Pool.Where(i=>i.Group==g).ToArray();
-                    var added=all.Where(i=>i.IsNew||i.IsNewCat).ToArray();
+                    var all=Catalog.All.Where(i=>i.Group==g).ToArray();
+                    var added=all.Where(i=>i.IsNew||i.IsNewCat||i.IsFreeSkin).ToArray();
                     var target=Catalog.Find(ids[g]);
                     Check(added.Length==counts[g]&&added.Contains(target),"release catalog "+g);
                     Click(frame,"衣橱");if(g>0)Click(frame,Item.Groups[g]);
@@ -241,7 +248,7 @@ namespace LaoWuCat
                     CheckTryOn(p,s,added.Last(i=>!s.Owns(i)));
                     Click(frame,"只看拥有");
                     CheckTiles(p,added.Where(s.Owns),"owned release items "+g);
-                    Click(frame,"查看全部上新");
+                    if(g==0)Click(frame,"✓  已拥有");else Click(frame,"查看全部上新");
                     CheckTiles(p,added,"restore release items "+g);
                     Click(frame,g==0?"近期猫咪":"本期上新");CheckTiles(p,all,"leave release filter "+g);
                     Click(frame,g==0?"近期猫咪":"本期上新");
@@ -254,10 +261,11 @@ namespace LaoWuCat
                     }
                     s.Give(target);
                     Click(frame,"只看拥有");
-                    CheckTiles(p,new[]{target},"release with tier and ownership "+g);
+                    var ownedAtRank=added.Where(i=>i.Rank==target.Rank&&s.Owns(i)).ToArray();
+                    CheckTiles(p,ownedAtRank,"release with tier and ownership "+g);
                     Check(s.NewItems.Contains(target.Id),"opening filters keeps unread mark "+g);
                     PickTile(p,target);Check(!s.NewItems.Contains(target.Id),"tile clears unread only "+g);
-                    CheckTiles(p,new[]{target},"read item is still a release item "+g);
+                    CheckTiles(p,ownedAtRank,"read item is still a release item "+g);
                     Click(frame,"换上");Check(s.Get(g)==target.Id,"wear release item "+g);
                     if(g>0){
                         Click(frame,"取下");
