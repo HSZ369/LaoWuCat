@@ -20,7 +20,7 @@ function Invoke-PackageCheck([string] $File, [string] $Mode) {
     & $File $Mode
     if ($LASTEXITCODE -ne 0) { throw "Failed: $Mode" }
 }
-$two = if ($AppPath) { (Get-Item -LiteralPath $AppPath).FullName } else { New-Fixture '8.0.5' }
+$two = if ($AppPath) { (Get-Item -LiteralPath $AppPath).FullName } else { New-Fixture '8.0.6' }
 # Exercise the same version number as the embedded app, including the UI.
 $version = [Reflection.AssemblyName]::GetAssemblyName($two).Version
 if ($version.Build -gt 0) {

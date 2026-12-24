@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param([switch]$PreviousMigration)
-$from=if($PreviousMigration){'8.0.2'}else{'8.0.4'}
-$to=if($PreviousMigration){'8.0.3'}else{'8.0.5'}
+$from=if($PreviousMigration){'8.0.2'}else{'8.0.5'}
+$to=if($PreviousMigration){'8.0.3'}else{'8.0.6'}
 $ErrorActionPreference='Stop'
 $project=Split-Path -Parent $PSScriptRoot
 $scratch=Join-Path $PSScriptRoot 'scratch'
@@ -19,9 +19,7 @@ try {
         '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Net.Http.dll,System.Web.Extensions.dll,System.Security.dll,System.Xml.dll,Microsoft.CSharp.dll')
     $sourceFiles=@('updates\tests\InAppFlow.cs','updates\UpdateClient.cs','updates\Delivery.cs','updates\AtlasBlock.cs','updates\InAppUpdate.cs')
     $art=@('/resource:assets\frames.txt,frames.txt','/resource:assets\app.ico,app.ico')
-    foreach($file in Get-ChildItem -Path 'assets\original','assets\breeds' -Filter '*.png' -File) {
-        $art+="/resource:$($file.FullName),$($file.Name)"
-    }
+    $art+=@(& .\tools\SkinResources.ps1 -Framework $fx -CacheRoot $session)
     if($PreviousMigration){$common+='/define:PREVIOUS_MIGRATION'}
     foreach($version in @($from,$to)) {
         $folder=Join-Path $session $version

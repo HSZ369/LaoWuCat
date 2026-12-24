@@ -25,6 +25,7 @@
 /assets/app.ico
 *.png
 *.ico
+*.lwskin
 # Local data and author credentials
 *.pfx
 *.p12

@@ -128,6 +128,90 @@ namespace LaoWuCat
                 Enumerable.Range(0,5).All(g=>s.Get(g)==worn.Get(g)),"30 set previews leave inventory, tickets and equipment intact");
         }
 
+        static Desk.SkinMotion CurrentMotion(Desk p)
+        {
+            return Elements<CatVisual>(p.mask).Select(v=>v.Tag).OfType<Desk.SkinMotion>().Single();
+        }
+
+        static void SkinGalleryTrials(Host host)
+        {
+            var p=host.Panel;var s=host.S;var frame=p.Frame;
+            var before=s.Copy();long tickets=s.Tickets;
+            var oldInventory=new Dictionary<string,int>(s.Inventory);
+            var marks=s.NewItems.ToArray();var history=s.Recent.ToArray();
+            bool paused=s.Paused;
+            try{
+                Click(frame,"衣橱");p.DeskTestShot("skins-entrance");
+                Click(frame,"新皮肤");
+                var initial=CurrentMotion(p);
+                Check(initial.Running&&initial.Frame==5,"default seated preview");
+                for(int group=0;group<3;group++){
+                    Click(p.mask,Desk.Series806[group]);
+                    foreach(var cat in Catalog.AddedCats.Skip(group*4).Take(4)){
+                        Click(p.mask,"预览"+cat.Name);
+                        Check(Elements<TextBlock>(p.mask).Any(t=>t.Text==cat.Name&&t.FontSize==19),"hero "+cat.Id);
+                        var theme=Elements<Button>(p.mask).Single(b=>AutomationProperties.GetName(b).StartsWith("试搭"));
+                        if(cat.Id=="apricot"||cat.Id=="matcha"||cat.Id=="qinghua"||cat.Id=="sun")p.DeskTestShot("skins-"+cat.Id);
+                        Click(p.mask,AutomationProperties.GetName(theme));
+                        if(cat.Id=="matcha"||cat.Id=="sun")p.DeskTestShot("skins-themed-"+cat.Id);
+                        Click(p.mask,"查看原貌");
+                    }
+                }
+                Check(!initial.Running,"removed preview stops");
+                foreach(string action in Desk.Moves806){
+                    var previous=CurrentMotion(p);
+                    Click(p.mask,action);
+                    Check(!previous.Running,"previous move stopped "+action);
+                    var anim=CurrentMotion(p);
+                    Check(anim.Running==(action!="睡觉"&&action!="站立"),"animation running state "+action);
+                    if(action=="走动"||action=="拍爪"){
+                        int start=anim.Frame;
+                        for(int i=0;i<10&&anim.Frame==start;i++)Pump(45);
+                        Check(anim.Frame!=start,"preview advances "+action);
+                    }
+                    p.DeskTestShot("skins-motion-"+Array.IndexOf(Desk.Moves806,action));
+                }
+                Click(p.mask,"走动");var motion=CurrentMotion(p);
+                p.Hide();Pump(50);Check(!motion.Running,"hidden preview stops");
+                p.Show();Pump(80);Check(motion.Running,"visible preview resumes");
+                Click(p.mask,"关闭");Check(!motion.Running&&p.mask==null,"closed preview stops");
+                Check(tickets==s.Tickets&&oldInventory.Count==s.Inventory.Count&&oldInventory.All(v=>s.Qty(v.Key)==v.Value)
+                    &&s.NewItems.SequenceEqual(marks)&&s.Recent.SequenceEqual(history)
+                    &&Enumerable.Range(0,5).All(g=>s.Get(g)==before.Get(g)),"12 previews preserve inventory and outfit");
+                s.Paused=true;
+                p.Hide();host.Pet.OpenFromTest("new-skins");Pump(90);
+                Check(p.IsVisible&&p.mask!=null,"preview directly from desktop pet");
+                Click(p.mask,"走动");
+                Check(!CurrentMotion(p).Running,"no motion while paused");
+                Click(p.mask,"东方绮梦");Click(p.mask,"预览金乌曜夜");Click(p.mask,"衣橱试穿");
+                Check(p.mask==null&&p.body.Children.OfType<TextBlock>().Any(t=>t.Text=="金乌曜夜")
+                    &&s.Skin==before.Skin&&!s.Owns(Catalog.Find("sun")),"locked preview in closet");
+                s.Paused=paused;
+                Click(frame,"新皮肤");Click(p.mask,"去抽奖");
+                Click(frame,"猫咪奖池  ·  42 款  ›");
+                for(int rank=0;rank<5;rank++){
+                    Click(p.mask,Item.Tiers[rank]);
+                    var ids=Elements<Button>(p.mask).Select(AutomationProperties.GetName).ToList();
+                    Check(Catalog.Cats.Where(i=>i.Rank==rank).All(i=>ids.Contains(i.Name)),"pool completeness "+rank);
+                    if(rank==3)p.DeskTestShot("skins-pool");
+                }
+                Click(p.mask,"金乌曜夜");
+                Check(s.Tickets==tickets&&!s.Owns(Catalog.Find("sun")),"no automatic draw");
+                s.Give(Catalog.Find("sun"));s.Give(Catalog.Find("sun"));s.Give(Catalog.Find("n8"));s.Neck="n8";
+                Click(frame,"新皮肤");Click(p.mask,"试搭  ·  凤凰日出");Click(p.mask,"换上皮肤");
+                var saved=host.Data.Load();
+                Check(p.mask==null&&s.Skin=="sun"&&s.Neck=="n8"&&saved.Skin=="sun"&&saved.Neck=="n8"&&
+                    saved.Qty("sun")==2&&saved.Tickets==tickets&&!saved.NewItems.Contains("sun"),"equipped real owned skin only");
+                Click(frame,"新皮肤");
+                Check(Elements<Button>(p.mask).Any(b=>!b.IsEnabled&&AutomationProperties.GetName(b)=="当前皮肤"),"active state");
+                Click(p.mask,"关闭");
+                Console.WriteLine("PASS 12 skin previews, 12 themed previews, 5 moves, pause/hide/close, 42 pool entries, locked/owned/saved outfits");
+            }finally{
+                s.Paused=paused;s.Assign(before);s.Inventory=oldInventory;s.NewItems=marks.ToList();s.Recent=history.ToList();
+                host.Change();host.Save();
+            }
+        }
+
         static void WardrobeFlow(Host h)
         {
             // Run before the first random draw, when locked fixtures are
@@ -137,9 +221,9 @@ namespace LaoWuCat
             var marks=new List<string>(s.NewItems);var recent=new List<string>(s.Recent);
             var looks=new List<Outfit>(s.Looks);
             try{
-                CloverTrial(h);GalleryTrials(p,s);
-                string[] ids={"lihua","h46","n40","e34","p60"};
-                int[] counts={13,30,30,30,30};
+                CloverTrial(h);GalleryTrials(p,s);SkinGalleryTrials(h);
+                string[] ids={"apricot","h46","n40","e34","p60"};
+                int[] counts={12,30,30,30,30};
                 for(int g=0;g<ids.Length;g++){
                     var all=Catalog.Pool.Where(i=>i.Group==g).ToArray();
                     var added=all.Where(i=>i.IsNew||i.IsNewCat).ToArray();
@@ -157,8 +241,7 @@ namespace LaoWuCat
                     CheckTryOn(p,s,added.Last(i=>!s.Owns(i)));
                     Click(frame,"只看拥有");
                     CheckTiles(p,added.Where(s.Owns),"owned release items "+g);
-                    if(g==0)Click(frame,"✓  已拥有");
-                    else Click(frame,"查看全部上新");
+                    Click(frame,"查看全部上新");
                     CheckTiles(p,added,"restore release items "+g);
                     Click(frame,g==0?"近期猫咪":"本期上新");CheckTiles(p,all,"leave release filter "+g);
                     Click(frame,g==0?"近期猫咪":"本期上新");
@@ -169,7 +252,7 @@ namespace LaoWuCat
                         Click(frame,current+"   ⌄");current=Item.Tiers[rank];Click(frame,current);
                         CheckTiles(p,added.Where(i=>i.Rank==rank),"release tier "+g+"/"+rank);
                     }
-                    if(g>0)s.Give(target);
+                    s.Give(target);
                     Click(frame,"只看拥有");
                     CheckTiles(p,new[]{target},"release with tier and ownership "+g);
                     Check(s.NewItems.Contains(target.Id),"opening filters keeps unread mark "+g);

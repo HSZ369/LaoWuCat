@@ -79,6 +79,7 @@ namespace LaoWuCat
             Pet.OpenPanel+=ShowPanel;
             Pet.OpenAlbum+=delegate{Open(3,0);};
             Pet.OpenCloset+=delegate(int g){Open(1,g);};
+            Pet.OpenSkinGallery+=OpenSkinGallery;
             Pet.OpenGames+=delegate(int g){Open(2,g);};
             Pet.Changed+=delegate{dirty=true;Panel.FromPet();};
             Pet.Quit+=Quit;
@@ -140,6 +141,7 @@ namespace LaoWuCat
             switch(action){
                 case "panel":ShowPanel();break;
                 case "skins":Open(1,0);break;
+                case "new-skins":OpenSkinGallery();break;
                 case "closet":Open(1,1);break;
                 case "draw":Open(2,0);break;
                 case "furnace":Open(2,1);break;
@@ -192,6 +194,11 @@ namespace LaoWuCat
             Panel.OnCount(ticket,gift);
             if(ticket||gift!=null) Save();
         }
+        void OpenSkinGallery()
+        {
+            if(closed)return;
+            Open(1,0);Panel.OpenSkinGallery(Catalog.Find(S.Skin));
+        }
         public void Open(int page,int sub)
         {
             if(closed)return;
@@ -210,5 +217,3 @@ namespace LaoWuCat
         }
     }
 }
-
-

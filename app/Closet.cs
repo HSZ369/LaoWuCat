@@ -36,7 +36,14 @@ namespace LaoWuCat
                 L(body,owned?(active?"已穿戴":"已拥有")+"  × "+s.Qty(item.Id):"试穿中  ·  扭蛋获得",212,42,12,Green,true,182);
             }else L(body,"选择下方"+Item.Groups[sub]+"试穿",159,41,13,Sub);
             int theme=item==null?-1:item.Theme;
-            if(theme>=0){
+            if(sub==0){
+                var spot=C(233,27);
+                L(spot,"新皮肤",11,4,12,Alert,true);
+                L(spot,Catalog.AddedCats.Count(s.Owns)+" / "+Catalog.AddedCats.Length,59,4,12,Alert,true);
+                L(spot,"看动作   ›",139,4,12,Ink,true,94,true);
+                Tile(body,159,63,spot,"新皮肤",()=>OpenSkinGallery(item),"#FFF1D8",10)
+                    .ToolTip="预览三组新猫咪，点选不同动作和主题装饰";
+            }else if(theme>=0){
                 var parts=Catalog.Sets[theme];
                 L(body,Catalog.Themes[theme]+"  ·  已集 "+parts.Count(s.Owns)+" / 4",159,67,12,Sub,false,228);
             }else L(body,Catalog.Themes.Length+" 套主题  ·  未集齐也能试穿",159,67,12,Sub,false,228);
@@ -87,7 +94,7 @@ namespace LaoWuCat
                 A(card,pic,(125-pic.Width)/2,sub==0?-2:10);
                 if(!have)I(card,"lock",99,9,15,Sub);
                 else if(s.Get(sub)==it.Id){Box(card,97,8,20,20,Green,10);I(card,"tick",100,11,14,White);}
-                bool showNew=it.IsNew&&!onlyLatest;
+                bool showNew=(it.IsNew||it.IsNewCat)&&!onlyLatest;
                 if(showNew)Chip(card,6,6,24,"新",Peach,Alert);
                 if(s.NewItems.Contains(it.Id))Box(card,showNew?14:10,showNew?32:10,8,8,Orange,4);
                 L(card,it.Name,0,73,13,Ink,true,125,true);

@@ -198,19 +198,32 @@ namespace LaoWuCat
             AddCat("elf","斯芬克斯",3);
             AddCat("smoke","挪威森林",4);
             AddCat("red","阿比西尼亚",4);
-            AddCat("lihua","中华狸花",0,true);
-            AddCat("havana","哈瓦那棕猫",0,true);
-            AddCat("van","土耳其梵猫",1,true);
-            AddCat("snowshoe","雪鞋猫",1,true);
-            AddCat("devon","德文卷毛猫",2,true);
-            AddCat("mau","埃及猫",2,true);
-            AddCat("exotic","异国短毛猫",2,true);
-            AddCat("bobtail","日本短尾猫",3,true);
-            AddCat("chinchilla","银白金吉拉",3,true);
-            AddCat("sakura","樱花奶芙",3,true);
-            AddCat("aurora","极光雪狐",4,true);
-            AddCat("koi","锦鲤招财猫",4,true);
-            AddCat("galaxy","星河夜梦",4,true);
+            AddCat("lihua","中华狸花",0);
+            AddCat("havana","哈瓦那棕猫",0);
+            AddCat("van","土耳其梵猫",1);
+            AddCat("snowshoe","雪鞋猫",1);
+            AddCat("devon","德文卷毛猫",2);
+            AddCat("mau","埃及猫",2);
+            AddCat("exotic","异国短毛猫",2);
+            AddCat("bobtail","日本短尾猫",3);
+            AddCat("chinchilla","银白金吉拉",3);
+            AddCat("sakura","樱花奶芙",3);
+            AddCat("aurora","极光雪狐",4);
+            AddCat("koi","锦鲤招财猫",4);
+            AddCat("galaxy","星河夜梦",4);
+            // These three series are appended so all 8.0.5 IDs and copies survive.
+            AddCat("apricot","蜜杏橘白",0,true);
+            AddCat("tux","乌云踏雪",0,true);
+            AddCat("curl","美国卷耳猫",1,true);
+            AddCat("selkirk","塞尔凯克",1,true);
+            AddCat("matcha","抹茶白玉",2,true);
+            AddCat("taro","香芋奶盖",2,true);
+            AddCat("berry","蓝莓冻芝",3,true);
+            AddCat("pudding","焦糖布丁",2,true);
+            AddCat("qinghua","青花瓷韵",3,true);
+            AddCat("maple","丹枫流火",3,true);
+            AddCat("ink","水墨山岚",4,true);
+            AddCat("sun","金乌曜夜",4,true);
             Add(1,"h","小豆芽 小王冠 奶油吐司 小黄鸭 草莓贝雷 小熊耳朵 魔法帽 红丝绒结 日式布丁 独角兽 派对帽 海盗船长 粉兔耳 三色团子 荷包蛋 绅士礼帽 圣诞帽 小青蛙 不倒橘子 棒球帽 红蘑菇 天使光圈 竹蜻蜓 恶魔角 睡眠帽 小飞碟 樱花发簪 牛仔帽 "+
                 "竹编斗笠 云朵厨师帽 飞行护目镜 珊瑚鹿角 醒狮帽 奶酪鼠帽 深海水母 果冻章鱼 蜜蜂触角 冰晶皇冠 向日葵草帽 糖果风车 摇滚耳机 云端飞艇 福气锦鲤 泡泡浴帽 白鸽信使 月桂花环",Art.HatDrop804.Names);
             Add(2,"n","樱桃领结 金铃铛 蓝色方巾 海军领 薄荷蝴蝶结 小领带 珍珠项链 三角饭团 幸运四叶草 围巾 星星吊坠 红心吊牌 小鱼干 南瓜铃 彩虹结 柠檬片 可颂面包 蓝宝石 小相机 雪人吊坠 熊猫徽章 太阳花 "+

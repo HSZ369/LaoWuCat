@@ -36,7 +36,9 @@ namespace LaoWuCat
         {
             BitmapSource source;recent.Remove(name);recent.Add(name);
             if(sheets.TryGetValue(name,out source))return source;
-            using(var s=Read(name+".png")){
+            var packed=Assembly.GetExecutingAssembly().GetManifestResourceStream(name+".lwskin");
+            if(packed!=null)source=SkinTexture.Decode(packed);
+            else using(var s=Read(name+".png")){
                 var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;
                 b.StreamSource=s;b.CreateOptions=BitmapCreateOptions.IgnoreColorProfile;b.EndInit();b.Freeze();source=b;
             }

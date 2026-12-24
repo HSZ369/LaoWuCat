@@ -14,7 +14,7 @@ using LaoWuCat;
 
 internal static class RestoreAssets
 {
-    const string Expected="250571D81B0B58138E5463F05E6AACDC78A1FD366FD85060F05AB4C5A62308B5";
+    const string Expected="970901E1B519E311386F6FDC807C428BC9CA52007C0541A559CD9A85E2B76881";
     sealed class Resource
     {
         public string name {get;set;}
@@ -27,9 +27,10 @@ internal static class RestoreAssets
         if(entry.name==null||entry.size<1||entry.size>8388608||entry.name!=Path.GetFileName(entry.name))
             throw new InvalidDataException("Invalid artwork descriptor.");
         if(entry.name=="app.ico"&&entry.location=="assets/app.ico")return Path.Combine(root,"app.ico");
-        if(!System.Text.RegularExpressions.Regex.IsMatch(entry.name,@"\A[a-z]+\.png\z"))
+        if(!System.Text.RegularExpressions.Regex.IsMatch(entry.name,@"\A[a-z]+\.(?:png|lwskin)\z"))
             throw new InvalidDataException("Unexpected artwork filename.");
         var folder=entry.location=="assets/original/"+entry.name?"original":"breeds";
+        if(entry.name.EndsWith(".lwskin")&&folder!="breeds")throw new InvalidDataException("Unexpected texture location.");
         if(entry.location!="assets/"+folder+"/"+entry.name)throw new InvalidDataException("Invalid artwork location.");
         return Path.Combine(root,folder,entry.name);
     }
@@ -70,7 +71,7 @@ internal static class RestoreAssets
             }
             if(File.Exists(dest))VerifyFile(dest,entry);else pending.Add(entry);
         }
-        if(names.Count!=35||!names.Contains("app.ico"))throw new InvalidDataException("Incomplete resource list.");
+        if(names.Count!=47||names.Count(n=>n.EndsWith(".png"))!=34||names.Count(n=>n.EndsWith(".lwskin"))!=12||!names.Contains("app.ico"))throw new InvalidDataException("Incomplete resource list.");
         foreach(var item in pending){
             var dest=Destination(root,item);
             using(var input=app.GetManifestResourceStream(item.name))
@@ -78,7 +79,7 @@ internal static class RestoreAssets
                 input.CopyTo(output);
             VerifyFile(dest,item);
         }
-        Console.WriteLine("Verified 34 PNG atlases and the application icon. Restored "+pending.Count+" files.");
+        Console.WriteLine("Verified 34 PNG atlases, 12 packed skins and the application icon. Restored "+pending.Count+" files.");
     }
     public static int Main(string[] args)
     {
@@ -86,10 +87,10 @@ internal static class RestoreAssets
         try{
             if(args.Length!=2)throw new ArgumentException("Run Restore-Assets.ps1 in the project root.");
             string root=Path.GetFullPath(args[0]),file=args[1];
-            var signed=Protocol.Verify(Protocol.ReadSmall(Path.Combine(root,"release-8.0.5.json"),Protocol.ManifestLimit),
+            var signed=Protocol.Verify(Protocol.ReadSmall(Path.Combine(root,"release-8.0.6.json"),Protocol.ManifestLimit),
                 Protocol.FeedKind,Protocol.PublicFeed);
             var info=new UpdateInfo(signed);
-            if(info.Version!="8.0.5"||info.Sha256!=Expected)throw new InvalidDataException("Unexpected reference package.");
+            if(info.Version!="8.0.6"||info.Sha256!=Expected)throw new InvalidDataException("Unexpected reference package.");
             if(file=="--download"){
                 temporary=Path.Combine(Path.GetTempPath(),"LaoWuCat-assets-"+Guid.NewGuid().ToString("N")+".package");
                 file=temporary;

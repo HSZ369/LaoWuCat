@@ -103,13 +103,14 @@ namespace LaoWuCat
         static void ExpandedCatalog(string root)
         {
             string[] oldIds="orange blue cow rag calico siam black snow silver gold forest cream leopard cocoa elf smoke red".Split(' ');
-            string[] newIds="lihua havana van snowshoe devon mau exotic bobtail chinchilla sakura aurora koi galaxy".Split(' ');
+            string[] newIds="apricot tux curl selkirk matcha taro berry pudding qinghua maple ink sun".Split(' ');
+            string[] previousIds="lihua havana van snowshoe devon mau exotic bobtail chinchilla sakura aurora koi galaxy".Split(' ');
             int[] oldTiers={0,0,0,0,0,1,1,1,1,2,2,2,3,3,3,4,4};
-            int[] counts={7,6,6,6,5};
-            int[] totals={30,76,70,64,90,36},oldTotals={30,46,40,34,60,36};
+            int[] counts={9,8,9,9,7};
+            int[] totals={42,76,70,64,90,36},oldTotals={42,46,40,34,60,36};
             string[] prefixes={"","h","n","e","p","g"};
-            Check(Catalog.Pool.Length==330&&Catalog.All.Count==366&&Catalog.Gifts.Length==36,
-                "30 cats, 300 accessories, 36 gifts outside the lottery");
+            Check(Catalog.Pool.Length==342&&Catalog.All.Count==378&&Catalog.Gifts.Length==36,
+                "42 cats, 300 accessories, 36 gifts outside the lottery");
             Check(Catalog.All.Select(i=>i.Id).Distinct().Count()==Catalog.All.Count&&
                 Catalog.All.All(i=>Catalog.Find(i.Id)==i),"all catalog IDs are unique and resolvable");
             Check(Catalog.Pool.SequenceEqual(Catalog.All.Where(i=>i.Group<5))&&
@@ -119,7 +120,7 @@ namespace LaoWuCat
                 var items=Catalog.All.Where(i=>i.Group==group).ToArray();
                 Check(items.Length==totals[group]&&items.Select(i=>i.Number).SequenceEqual(Enumerable.Range(0,totals[group])),
                     "stable numbering in group "+group);
-                Check(items.All(i=>i.IsNew==(i.Number>=oldTotals[group])&&i.IsNewCat==(group==0&&i.Number>=17)),
+                Check(items.All(i=>i.IsNew==(i.Number>=oldTotals[group])&&i.IsNewCat==(group==0&&i.Number>=30)),
                     "correct release badges in group "+group);
                 Check(items.All(i=>!string.IsNullOrWhiteSpace(i.Name))&&items.Select(i=>i.Name).Distinct().Count()==items.Length,
                     "unique display names in group "+group);
@@ -129,10 +130,10 @@ namespace LaoWuCat
             }
             Check(oldInventory.Count==180&&Catalog.Pool.Count(i=>i.IsNew&&i.Group>0)==120,
                 "preserved 180 old accessories plus 120 new ones");
-            Check(Catalog.AddedCats.Select(c=>c.Id).SequenceEqual(newIds),"13 new cats in release order");
+            Check(Catalog.AddedCats.Select(c=>c.Id).SequenceEqual(newIds),"12 new cats in release order");
             Check(Catalog.Cats.Where(c=>c.IsNewCat).SequenceEqual(Catalog.AddedCats),"new cat flags match the release");
-            Check(Catalog.Pool.Where(i=>i.Group==0).SequenceEqual(Catalog.Cats),"all 30 skins are in the lottery");
-            Check(Catalog.Cats.Select(i=>i.Id).Distinct().Count()==30,"distinct skin IDs");
+            Check(Catalog.Pool.Where(i=>i.Group==0).SequenceEqual(Catalog.Cats),"all 42 skins are in the lottery");
+            Check(Catalog.Cats.Select(i=>i.Id).Distinct().Count()==42,"distinct skin IDs");
             for(int r=0;r<counts.Length;r++)
                 Check(Catalog.Cats.Count(i=>i.Rank==r)==counts[r],"skin count in tier "+r);
             for(int i=0;i<oldIds.Length;i++){
@@ -161,8 +162,8 @@ namespace LaoWuCat
             Check(oldInventory.All(pair=>state.Qty(pair.Key)==pair.Value),"upgrade preserves every old stack");
             Check(state.Qty("lihua")==1&&state.NewItems.Count(id=>id=="lihua")==1&&
                 state.NewItems.Contains("cow")&&state.NewItems.Contains("h1"),"one free cat and existing unread markers");
-            Check(Catalog.Pool.Where(it=>it.IsNew||it.IsNewCat).Count(state.Owns)==1&&state.Inventory.Count==oldInventory.Count+1,
-                "remaining 12 skins and all 120 new accessories require a reward");
+            Check(Catalog.Pool.Where(it=>it.IsNew||it.IsNewCat).Count(state.Owns)==0&&state.Inventory.Count==oldInventory.Count+1,
+                "remaining 24 skins and all 120 new accessories require a reward");
             Check(state.Skin=="elf"&&state.Hat=="h27"&&state.Effect=="e21"&&state.Looks.Count==1&&
                 state.Looks[0].Skin=="leopard"&&state.Looks[0].Neck=="n21"&&state.Looks[0].Prop=="p35",
                 "outfit and preset retain the previous last item in every accessory group");
@@ -177,7 +178,13 @@ namespace LaoWuCat
             state=profile.Load();
             Check(state.Qty("lihua")==3&&!state.NewItems.Contains("lihua"),"upgrade never resets copies or read state");
             Console.WriteLine("PASS preserved 17 legacy skins and Li Hua migration without issuing set pieces");
-            foreach(string id in newIds)oldInventory[id]=4;
+            int[] previousTiers={0,0,1,1,2,2,2,3,3,3,4,4,4};
+            for(int i=0;i<previousIds.Length;i++){
+                var cat=Catalog.Find(previousIds[i]);
+                Check(cat.Number==17+i&&cat.Rank==previousTiers[i]&&!cat.IsNewCat,"8.0.5 stable ID and rank "+cat.Id);
+                oldInventory[cat.Id]=4;
+            }
+            Check(Catalog.AddedCats.Select(c=>c.Rank).SequenceEqual(new[]{0,0,1,1,2,2,3,2,3,3,4,4}),"new cat tiers");
             string previous=Path.Combine(root,"catalog-v803");
             Directory.CreateDirectory(previous);
             var last=new Outfit{Skin="galaxy",Hat="h45",Neck="n39",Effect="e33",Prop="p59"};
@@ -194,6 +201,29 @@ namespace LaoWuCat
                 "no credit, pity, history or badge changed on 8.0.3 upgrade");
             Check(Enumerable.Range(0,5).All(g=>stable.Get(g)==last.Get(g)&&stable.Looks[0].Get(g)==last.Get(g)),
                 "8.0.3 keeps equipment and saved looks");
+            string latest=Path.Combine(root,"catalog-v805");
+            Directory.CreateDirectory(latest);
+            foreach(var decoration in Catalog.Pool.Where(i=>i.IsNew))oldInventory[decoration.Id]=1;
+            last.Hat="h75";last.Neck="n69";last.Effect="e63";last.Prop="p89";
+            var saved=new {
+                Total=183210,Draws=112,Pity=7,LegacyTicketCredit=0,Skin=last.Skin,Hat=last.Hat,Neck=last.Neck,
+                Effect=last.Effect,Prop=last.Prop,Inventory=oldInventory,Recent=found,NewItems=found,Looks=new[]{last}
+            };
+            File.WriteAllText(Path.Combine(latest,"home-v8.json"),serializer.Serialize(saved));
+            var latestProfile=new Profile(latest);
+            var upgraded=latestProfile.Load();
+            for(int turn=0;turn<2;turn++){
+                Check(oldInventory.Count==330&&upgraded.Inventory.Count==330&&oldInventory.All(p=>upgraded.Qty(p.Key)==p.Value),
+                    "8.0.5 stack quantities unchanged including all four decoration types");
+                Check(!Catalog.AddedCats.Any(upgraded.Owns)&&upgraded.Total==183210&&upgraded.Tickets==74&&upgraded.Pity==7&&
+                    upgraded.Recent.SequenceEqual(found)&&upgraded.NewItems.SequenceEqual(found),"8.0.5 progress and unread markers");
+                Check(Enumerable.Range(0,5).All(g=>upgraded.Get(g)==last.Get(g)&&upgraded.Looks[0].Get(g)==last.Get(g)),
+                    "8.0.5 equipment and saved looks");
+                Check(latestProfile.Save(upgraded),"save migrated 8.0.5");upgraded=latestProfile.Load();
+            }
+            foreach(var it in Catalog.AddedCats){upgraded.Give(it);upgraded.Give(it);}
+            Check(latestProfile.Save(upgraded)&&Catalog.AddedCats.All(it=>latestProfile.Load().Qty(it.Id)==2),"new stack round trip");
+            Console.WriteLine("PASS 8.0.5 migration, 330 original stacks, saved outfit, 12 new double stacks");
             Check(Catalog.Themes.Length==30&&Catalog.Themes.Distinct().Count()==30&&Catalog.Sets.Length==30,
                 "30 distinct set names");
             Check(Catalog.Sets.SelectMany(p=>p).Distinct().Count()==120,"120 exclusive slots");
@@ -236,7 +266,7 @@ namespace LaoWuCat
                 Check(rewards.Fuse(material)==null&&rewards.Available(cat.Rank)==0&&rewards.Fill(cat.Rank,material).Count==0,
                     "cannot consume last copy via fill or direct fusion "+cat.Id);
             }
-            Console.WriteLine("PASS all 25 eligible skins as materials, including new cats; all 5 legendary skins protected");
+            Console.WriteLine("PASS all 35 eligible skins as materials, including new cats; all 7 legendary skins protected");
         }
         static void Functional()
         {
@@ -299,12 +329,12 @@ namespace LaoWuCat
                 if(result.Group==0)rolledCats.Add(result.Id);
                 else Check(all.Add(result.Id),"no repeated accessory during extended sampling");
             }
-            Check(rolledCats.SetEquals(Catalog.Cats.Select(c=>c.Id)),"actual random rolls include all 30, including the starters");
+            Check(rolledCats.SetEquals(Catalog.Cats.Select(c=>c.Id)),"actual random rolls include all 42, including the starters");
             Check(all.SetEquals(decorations.Select(i=>i.Id))&&decorations.All(i=>s.Qty(i.Id)==1),
                 "actual rolls award every accessory once, including all new styles");
             Check(decorations.All(i=>s.NewItems.Count(id=>id==i.Id)==1),"each newly collected accessory has exactly one unread badge");
             Console.WriteLine("PASS "+all.Count+"/"+decorations.Length+" accessories drawn without repeats");
-            Console.WriteLine("PASS 30/30 cat skins drawn with seed 12, including all 13 additions");
+            Console.WriteLine("PASS 42/42 cat skins drawn with seed 12, including all 12 additions");
             for(int k=0;k<5;k++)Check(Math.Abs(rates[k]/300.0-gameDefault[k])<1.4,"probability "+k);
             Console.WriteLine("PASS 30,000 base-tier rolls "+string.Join("/",rates)+" (guarantee reset for sample)");
             foreach(var it in Catalog.Pool)Check(s.Owns(it),"reachable "+it.Id);

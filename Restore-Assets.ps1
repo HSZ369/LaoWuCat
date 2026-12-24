@@ -16,7 +16,7 @@ try {
     & "$fx\csc.exe" /nologo /optimize+ /utf8output /codepage:65001 /target:exe '/r:System.Net.Http.dll,System.Web.Extensions.dll,System.Security.dll' "/out:$exe" @files
     if($LASTEXITCODE){throw 'Could not compile the artwork reader.'}
     & $exe (Join-Path $PSScriptRoot 'assets') $inputFile
-    if($LASTEXITCODE){throw 'Could not verify or restore the official artwork. Please use the original 8.0.5 installer.'}
+    if($LASTEXITCODE){throw 'Could not verify or restore the official artwork. Please use the original 8.0.6 installer.'}
 } finally {
     if(Test-Path -LiteralPath $exe -PathType Leaf){Remove-Item -LiteralPath $exe -Force}
 }

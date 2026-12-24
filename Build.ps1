@@ -1,7 +1,7 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-only
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version='8.0.5',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version='8.0.6',
     [string]$SourceFile,
     [switch]$Test,
     [switch]$AppOnly,
@@ -20,7 +20,7 @@ try {
     $setup=Join-Path $PWD "output\发给用户\$setupName"
     $buildDir=Join-Path $PWD 'work'
     if (!(Test-Path -LiteralPath 'assets\app.ico') -or !(Test-Path -LiteralPath 'assets\breeds\orange.png')) {
-        throw 'Missing artwork. Use Restore-Assets.ps1 -InstallerPath <official setup 8.0.5> or provide your own artwork. See assets/README.md.'
+        throw 'Missing artwork. Use Restore-Assets.ps1 -InstallerPath <official setup 8.0.6> or provide your own artwork. See assets/README.md.'
     }
     # Do not overwrite an existing installer, including a signed reference build.
     if (!$Test -and !$ClientTest -and !$AppOnly -and (Test-Path -LiteralPath $setup)) {
@@ -49,8 +49,7 @@ using System.Reflection;
     $refs=@('/nologo','/optimize+','/utf8output','/codepage:65001','/platform:anycpu',"/out:$app","/lib:$fx\WPF",'/win32manifest:app\Client.manifest','/win32icon:assets\app.ico',
         '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Net.Http.dll,System.Web.Extensions.dll,System.Security.dll,System.Xml.dll',
         '/resource:assets\frames.txt,frames.txt','/resource:assets\app.ico,app.ico')
-    $files=Get-ChildItem -Path 'assets\original','assets\breeds' -File -Filter '*.png'
-    foreach ($file in $files) {$refs+="/resource:$($file.FullName),$($file.Name)"}
+    $refs+=@(& .\tools\SkinResources.ps1 -Framework $fx -CacheRoot $buildDir)
     if ($SourceFile) {$refs+="/resource:$SourceFile,LaoWuCat.Default.lwsource"}
     $worker=Join-Path $buildDir 'LaoWuCat.Update.exe'
     $workerArgs=@('/nologo','/optimize+','/utf8output','/codepage:65001','/platform:anycpu','/target:winexe',

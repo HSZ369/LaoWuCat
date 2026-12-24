@@ -17,7 +17,7 @@ namespace LaoWuCat
         static void ReviewFit(bool grid)
         {
             var order=new[]{5,6,21,19,8,9,10,11,4,1,15,16,26,27,17,22};
-            var available=Catalog.Cats.Where(c=>File.Exists("assets/breeds/"+c.Id+".png")).ToList();
+            var available=Catalog.Cats.ToList();
             int cell=grid?130:144;
             for(int page=0;page<available.Count;page+=5){
                 var tiles=new UniformGrid{Columns=8,Rows=10,Background=Art.B("#D5ECE5")};
@@ -137,7 +137,7 @@ namespace LaoWuCat
                 acc++;
             }
             Console.WriteLine("PASS "+frames+" nonempty distinct sprite frames and "+acc+" different accessories");
-            Console.WriteLine("PASS 30 front-facing collar centres within 1.7 px at 200 px; all 505 atlas and legacy anchor checks");
+            Console.WriteLine("PASS "+Catalog.Cats.Length+" front-facing collar centres within 1.7 px at 200 px; all "+(frames+25)+" atlas and legacy anchor checks");
         }
     }
 }

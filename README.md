@@ -2,14 +2,15 @@
 
 一只住在 Windows 桌面上的猫。打字时它会跟着拍爪，空闲时会站立、坐下、走动或睡觉。每累计敲击 1,000 次，获得一张扭蛋券。
 
-[下载 8.0.5 安装包](https://github.com/HSZ369/LaoWuCat-Updates/releases/download/v8.0.5/LaoWuCat-Setup-8.0.5.exe) · [版本记录](https://github.com/HSZ369/LaoWuCat-Updates/releases) · [素材说明](assets/README.md) · [GPLv3](LICENSE)
+[下载 8.0.6 安装包](https://github.com/HSZ369/LaoWuCat-Updates/releases/download/v8.0.6/LaoWuCat-Setup-8.0.6.exe) · [版本记录](https://github.com/HSZ369/LaoWuCat-Updates/releases) · [素材说明](assets/README.md) · [GPLv3](LICENSE)
 
 ## 使用
 
 Windows 10 / 11，.NET Framework 4.8。双击单文件安装包即可选择目录。安装时默认勾选开机自启，可取消。作为当前用户安装，覆盖升级保留收藏、按键数和原有自启设置。发布包尚未做 Windows 发布者代码签名。
 
 - 拖动猫咪调整位置，按住 Ctrl 滚动滚轮调整大小。双击猫咪或单击托盘图标打开小窗。关闭小窗会收进托盘，从托盘菜单退出程序。
-- 30 款猫咪、300 件装饰和 36 件礼物。右键打开衣橱，试穿头饰、领饰、特效和摆件。30 套主题可以整套预览，集齐后可一键换上。
+- 42 款猫咪、300 件装饰和 36 件礼物。右键打开衣橱，试穿头饰、领饰、特效和摆件。30 套主题可以整套预览，集齐后可一键换上。
+- 「衣橱 → 新皮肤」可预览自然伙伴、甜点工坊和东方绮梦共 12 款猫咪。可以看坐姿、走动、站立、拍爪和睡觉，也可以试搭主题套装。右键桌宠选「切换猫咪皮肤 → 新皮肤」，或从托盘直达。
 - 猫咪和装饰分为普通、优良、稀有、史诗、传说五档。基础概率依次为 50%、25%、15%、8%、2%。连续 9 抽未出稀有及以上，第 10 抽保底。
 - 同款猫咪可以累计。把 3 份同等级的重复皮肤放入熔炉，随机得到高一档猫咪。可以混合款式或一键填充，每款最后一份会保留。
 - 进度保存在 `%LOCALAPPDATA%\LaoWuCat\home-v8.json`。迁移前先退出桌宠，同时备份存档与同目录的 `.bak` 文件。
@@ -22,7 +23,7 @@ Windows 10 / 11，.NET Framework 4.8。双击单文件安装包即可选择目�
 
 点击小窗铃铛，选择「检查更新」和「立即更新」。默认启动后约 7 秒首次检查，随后约每 15 分钟轮询。下载可以取消。校验通过后自动保存并重启桌宠。
 
-8.0.5 起，清单和下载都支持自动切换线路。本地猫咪图集与新版一致时优先下载增量文件，也可以从发行附件分段获取更新。素材改变或增量不可用时自动下载完整包。所有路径都检查签名清单和完整包 SHA-256。网络连通性取决于当地对 GitHub 的访问情况。旧版无法更新时，可用官方 8.0.5 安装包覆盖一次。
+8.0.5 起，清单和下载都支持自动切换线路。本地猫咪图集与新版一致时优先下载增量文件，也可以从发行附件分段获取更新。8.0.5 升级至 8.0.6 可复用原有 PNG 图集，增量文件约 7.64 MB。无法复用图集时自动下载完整包。所有路径都检查签名清单和完整包 SHA-256。网络连通性取决于当地对 GitHub 的访问情况。旧版无法更新时，可用官方 8.0.6 安装包覆盖一次。
 
 ## 从源码构建
 
@@ -31,10 +32,10 @@ Windows 10 / 11，.NET Framework 4.8。双击单文件安装包即可选择目�
 **第一步，准备图片。** 猫咪图集和应用图标单独授权。可以提供自己的图片，或在本项目中使用官方素材。已有原版安装包时，将以下路径替换成实际位置。
 
 ```powershell
-.\Restore-Assets.ps1 -InstallerPath '.\LaoWuCat-Setup-8.0.5.exe'
+.\Restore-Assets.ps1 -InstallerPath '.\LaoWuCat-Setup-8.0.6.exe'
 ```
 
-也可以直接从固定版本的 GitHub Release 获取。此命令会下载约 74 MB，并在校验、读取素材后清理临时包。
+也可以直接从固定版本的 GitHub Release 获取。此命令会下载约 80.5 MB，并在校验、读取素材后清理临时包。
 
 ```powershell
 .\Restore-Assets.ps1 -Download
@@ -48,7 +49,7 @@ Windows 10 / 11，.NET Framework 4.8。双击单文件安装包即可选择目�
 .\Build.ps1
 ```
 
-首次构建的客户端位于 `work\LaoWuCat.exe`，安装包位于 `output\发给用户\LaoWuCat-Setup-8.0.5.exe`。已有同版本安装包时，重复编译结果写到 `work\rebuild\`。本地重新编译的时间戳和摘要会变化，不能替换官方签名清单中的同版本安装包。
+首次构建的客户端位于 `work\LaoWuCat.exe`，安装包位于 `output\发给用户\LaoWuCat-Setup-8.0.6.exe`。已有同版本安装包时，重复编译结果写到 `work\rebuild\`。本地重新编译的时间戳和摘要会变化，不能替换官方签名清单中的同版本安装包。
 
 默认构建与官方客户端使用同一更新订阅。独立开发可使用下列命令，生成不内置官方订阅的客户端。自行发布的分支应使用独立的应用标识、数据目录、版本及更新信任配置，避免覆盖用户的正式版本。
 
@@ -60,7 +61,7 @@ Windows 10 / 11，.NET Framework 4.8。双击单文件安装包即可选择目�
 
 ```powershell
 .\Build.ps1 -Test
-.\work\Review.exe logic ui art skins fit
+.\work\Review.exe logic ui art skins fit collection806
 .\work\Review.exe flow
 .\pet\tests\Run.ps1
 .\installer\Test.ps1 -AppPath .\work\LaoWuCat.exe

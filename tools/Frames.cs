@@ -68,6 +68,18 @@ class FrameMap
         }
         foreach(var path in Directory.GetFiles("assets/original","*.png")){Load(path);int n=id=="walk"||id=="gifts"?3:2;Measure(n,n);}
         foreach(var path in Directory.GetFiles("assets/breeds","*.png")){Load(path);Measure(4,4);}
+        // The open-source distribution restores packed textures directly.
+        // Preserve their measured crops when only part of a set is replaced.
+        var packed=Directory.GetFiles("assets/breeds","*.lwskin");
+        Array.Sort(packed,StringComparer.Ordinal);
+        foreach(var file in packed){
+            string skin=Path.GetFileNameWithoutExtension(file);
+            if(File.Exists("assets/breeds/"+skin+".png"))continue;
+            int start=result.Count;
+            foreach(var row in File.ReadAllLines("assets/frames.txt"))
+                if(row.StartsWith(skin+".",StringComparison.Ordinal))result.Add(row);
+            if(result.Count-start!=16)throw new InvalidDataException("Missing packed frame map for "+skin);
+        }
         File.WriteAllLines("assets/frames.txt",result);
     }
     static void Main(){new FrameMap().Run();}

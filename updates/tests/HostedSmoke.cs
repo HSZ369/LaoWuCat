@@ -104,24 +104,32 @@ namespace LaoWuCat
                 using(var input=setup.GetManifestResourceStream("App.exe"))
                 using(var save=File.Create(pair[1]))input.CopyTo(save);
             }
-            var client=Assembly.LoadFile(compiled).GetType("LaoWuCat.UpdateClient",true);
-            const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
-            client.GetField("DataDirectory",flags).SetValue(null,temp);
-            File.Copy(Path.Combine(site,Protocol.ManifestName),Path.Combine(temp,Protocol.HashText(Protocol.PublicFeed).Substring(0,24)+".json"));
-            var news=client.GetMethod("ReadCached").Invoke(null,null);
-            Require(news!=null&&news.GetType().GetProperty("Version").GetValue(news,null).ToString()==info.Version,
-                "Production binary reads verified "+info.Version+" metadata");
-            foreach(var origin in new[]{Protocol.PublicFeed,Protocol.RawFeed}){
-                var route=new StaticOnly{Allowed=new Uri(new Uri(origin),Protocol.DeltaName+"?v="+info.Version).AbsoluteUri,
-                    Delta=File.ReadAllBytes(Path.Combine(site,Protocol.DeltaName))};
-                using(var output=new MemoryStream())
-                using(var http=new HttpClient(route)){
-                    var transfer=(Task)client.GetMethod("ReceiveReleaseAsync",flags).Invoke(null,new object[]{
-                        http,news,output,oldClient,null,null,CancellationToken.None});
-                    transfer.GetAwaiter().GetResult();
-                    output.Position=0;UpdateClient.VerifyPackage(output,info);
-                    Require(route.Hits==(origin==Protocol.PublicFeed?1:2),"Production "+info.Version+
-                        " + local "+old.Version+" images + "+route.Delta.Length+" bytes via "+new Uri(origin).Host+" = "+info.Sha256);
+            // Run the delivery logic that is already installed on the user's
+            // computer as well as the one about to ship. Older production
+            // releases prior to 8.0.5 have no static delta transport.
+            var engines=new Version(old.Version)>=new Version(8,0,5)?new[]{oldClient,compiled}:new[]{compiled};
+            foreach(string executable in engines){
+                var engine=Assembly.LoadFile(executable);
+                var client=engine.GetType("LaoWuCat.UpdateClient",true);
+                string version=engine.GetName().Version.ToString(3);
+                const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+                client.GetField("DataDirectory",flags).SetValue(null,temp);
+                File.Copy(Path.Combine(site,Protocol.ManifestName),Path.Combine(temp,Protocol.HashText(Protocol.PublicFeed).Substring(0,24)+".json"),true);
+                var news=client.GetMethod("ReadCached").Invoke(null,null);
+                Require(news!=null&&news.GetType().GetProperty("Version").GetValue(news,null).ToString()==info.Version,
+                    "Production "+version+" reads verified "+info.Version+" metadata");
+                foreach(var origin in new[]{Protocol.PublicFeed,Protocol.RawFeed}){
+                    var route=new StaticOnly{Allowed=new Uri(new Uri(origin),Protocol.DeltaName+"?v="+info.Version).AbsoluteUri,
+                        Delta=File.ReadAllBytes(Path.Combine(site,Protocol.DeltaName))};
+                    using(var output=new MemoryStream())
+                    using(var http=new HttpClient(route)){
+                        var transfer=(Task)client.GetMethod("ReceiveReleaseAsync",flags).Invoke(null,new object[]{
+                            http,news,output,oldClient,null,null,CancellationToken.None});
+                        transfer.GetAwaiter().GetResult();
+                        output.Position=0;UpdateClient.VerifyPackage(output,info);
+                        Require(route.Hits==(origin==Protocol.PublicFeed?1:2),"Production "+version+
+                            " + local "+old.Version+" images + "+route.Delta.Length+" bytes via "+new Uri(origin).Host+" = "+info.Sha256);
+                    }
                 }
             }
         }
@@ -167,9 +175,11 @@ namespace LaoWuCat
                     File.Copy(args[4],Path.Combine(temp,Protocol.HashText(Protocol.PublicFeed).Substring(0,24)+".json"));
                 }
                 var setup = Assembly.LoadFile(installer);
-                var app = new MemoryStream();
-                using (var source = setup.GetManifestResourceStream("App.exe")) source.CopyTo(app);
-                var binary = Assembly.Load(app.ToArray());
+                // Delivery uses Assembly.Location to locate the reusable atlases.
+                string deployed=Path.Combine(temp,"LaoWuCat.exe");
+                using(var source=setup.GetManifestResourceStream("App.exe"))
+                using(var file=File.Create(deployed))source.CopyTo(file);
+                var binary=Assembly.LoadFile(deployed);
                 var framework = (System.Runtime.Versioning.TargetFrameworkAttribute)Attribute.GetCustomAttribute(
                     binary, typeof(System.Runtime.Versioning.TargetFrameworkAttribute));
                 if (framework == null)

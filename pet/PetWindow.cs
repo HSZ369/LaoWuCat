@@ -11,7 +11,7 @@ namespace LaoWuCat
 {
     public sealed partial class PetWindow : Window
     {
-        public event Action Changed, OpenPanel, Quit;
+        public event Action Changed, OpenPanel, OpenSkinGallery, Quit;
         public event Action<int> OpenCloset, OpenGames;
 
         private readonly PetState data;
@@ -209,6 +209,7 @@ namespace LaoWuCat
                 return;
             }
             if(name=="draw"||name=="furnace"){if(OpenGames!=null)OpenGames(name=="draw"?0:1);return;}
+            if(name=="new-skins"){if(OpenSkinGallery!=null)OpenSkinGallery();return;}
             if(name=="skins"||name=="closet"){
                 if(OpenCloset!=null) OpenCloset(name=="skins"?0:1);
                 return;

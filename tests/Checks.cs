@@ -78,6 +78,7 @@ namespace LaoWuCat
         {
             try{new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};if(args.Contains("demo"))Demo(args.Contains("live-notice"));if(args.Contains("flow"))Walkthrough();if(args.Contains("art"))ReviewSprites();if(args.Contains("native"))NativeInput();if(args.Contains("logic"))Functional();if(args.Contains("ui")||args.Length==0)Panels();
                 if(args.Contains("collection"))Desk.Collection804();
+                if(args.Contains("collection806"))Desk.Collection806();
                 if(args.Contains("fit"))ReviewFit(false);
                 if(args.Contains("grid"))ReviewFit(true);
                 if(args.Contains("skins"))VerifySkins();
