@@ -54,7 +54,7 @@ namespace LaoWuCat
         const string SourceVersion="8.0.2",TargetVersion="8.0.3";
         static readonly bool WithStarter=false;
 #else
-        const string SourceVersion="8.0.6",TargetVersion="8.1.0";
+        const string SourceVersion="8.1.0",TargetVersion="8.1.1";
         static readonly bool WithStarter=true;
 #endif
         static void SeedLegacy(PetState state)

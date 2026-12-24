@@ -74,6 +74,7 @@ namespace LaoWuCat
         }
         public void Reveal()
         {
+            returnAfterFight=false;
             if(!IsVisible){if(page==4&&sub==1&&!s.Mini)MarkRead();Build();Show();}else if(s.Mini){Mini();}
             if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
             if(ShowActivated){Activate();Focus();}

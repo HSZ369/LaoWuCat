@@ -67,66 +67,10 @@ namespace LaoWuCat
             Console.WriteLine("PASS 450 typing thresholds, 42 skin IDs, 500 draws and "+fusions+" fusions");
         }
 
-        // Random independent moves have equal numbers of counters and losses.
-        // For a given round probability p, the winner of a first-to-three duel
-        // is the player with >=3 wins in five hypothetical rounds.
-        static double DuelWinRate(double p)
-        {
-            return p*p*p*(10-15*p+6*p*p);
-        }
-
-        static double SimulateDuels(int power,int foePower,int games,int seed)
-        {
-            var random=new Random(seed);
-            int wins=0;
-            for(int i=0;i<games;i++){
-                int left=0,right=0;
-                while(left<BattleRules.TargetWins&&right<BattleRules.TargetWins){
-                    if(BattleRules.Wins(power,foePower,random.Next(3),random.Next(3),random.Next(10000)))left++;
-                    else right++;
-                }
-                if(left>right)wins++;
-            }
-            return wins/(double)games;
-        }
-
         internal static void BattleRuleTests()
         {
             BattlePowerChecks();
-            Check(BattleRules.Moves.SequenceEqual(new[]{"突袭","格挡","佯攻"})&&BattleRules.TargetWins==3,"duel choices and length");
-            int[,] expected={{0,-1,1},{1,0,-1},{-1,1,0}};
-            for(int i=0;i<3;i++)for(int j=0;j<3;j++){
-                Check(BattleRules.Advantage(i,j)==expected[i,j],"counter matrix");
-                Check(BattleRules.Chance(550,550,i,j)==5000+2500*expected[i,j],"equal power matchup");
-                int previous=0;
-                for(int d=-900;d<=900;d++){
-                    int a=100+Math.Max(0,d),b=100+Math.Max(0,-d);
-                    int chance=BattleRules.Chance(a,b,i,j);
-                    Check(chance>=previous&&chance>=1700&&chance<=8300,"bounded monotone odds");
-                    Check(chance+BattleRules.Chance(b,a,j,i)==10000,"symmetric matchup");
-                    Check(BattleRules.Wins(a,b,i,j,chance-1)&&!BattleRules.Wins(a,b,i,j,chance),"roll boundary");
-                    Check(!BattleRules.Wins(b,a,j,i,10000-chance)&&BattleRules.Wins(b,a,j,i,9999-chance),"mirrored decision");
-                    previous=chance;
-                }
-            }
-            RejectBattleInput(()=>BattleRules.Chance(99,100,0,1));
-            RejectBattleInput(()=>BattleRules.Chance(100,1001,0,1));
-            RejectBattleInput(()=>BattleRules.Chance(int.MaxValue,int.MinValue,0,1));
-            RejectBattleInput(()=>BattleRules.Advantage(3,2));
-            RejectBattleInput(()=>BattleRules.Advantage(0,-1));
-            RejectBattleInput(()=>BattleRules.Wins(100,100,0,1,-1));
-            RejectBattleInput(()=>BattleRules.Wins(100,100,0,1,10000));
             RejectBattleInput(()=>BattleRules.CollectionPoints(5));
-            Check(BattleRules.Chance(100,1000,1,0)==6700,"countering beats the largest possible power gap");
-            Check(DuelWinRate(.58)>.60&&DuelWinRate(.58)<.65,"first-to-three target odds");
-            foreach(int power in new[]{100,325,550,775,1000}){
-                double mean=BattleRules.Chance(power,100,0,0)/10000.0;
-                double theoretical=DuelWinRate(mean);
-                double observed=SimulateDuels(power,100,100000,power+810);
-                Check(Math.Abs(theoretical-observed)<.006,"seeded duel win rate");
-                Console.WriteLine("PASS "+power+" vs 100, 100000 duels: "+observed.ToString("P3")+
-                    ", expected "+theoretical.ToString("P3"));
-            }
         }
     }
 }

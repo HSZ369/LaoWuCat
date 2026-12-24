@@ -24,11 +24,9 @@ namespace LaoWuCat
     {
         internal const int Base=100,BonusCap=450,MaxPower=Base+2*BonusCap;
         internal const int TypingCap=5*BonusCap*BonusCap;
-        internal const int TargetWins=3;
-        internal static readonly string[] Moves={"突袭","格挡","佯攻"};
 
         // Stable point values keep an existing collection's score intact when
-        // the catalogue grows. The 39 non-starters in 8.1.0 add up to 450.
+        // the catalogue grows. The 39 non-starters in 8.1.1 add up to 450.
         static readonly int[] SkinPoints={7,8,11,14,17};
         internal static int CollectionPoints(int rank)
         {
@@ -52,33 +50,6 @@ namespace LaoWuCat
             int typing=(int)Math.Sqrt(presses/5);
             int remaining=typing==BonusCap?0:5*(typing+1)*(typing+1)-presses;
             return new BattlePower(skins,Math.Min(collection,BonusCap),typing,remaining);
-        }
-
-        internal static int Advantage(int move,int foeMove)
-        {
-            if(move<0||move>2)throw new ArgumentOutOfRangeException("move");
-            if(foeMove<0||foeMove>2)throw new ArgumentOutOfRangeException("foeMove");
-            if(move==foeMove)return 0;
-            return move==(foeMove+1)%3?1:-1;
-        }
-
-        // Probabilities are integer basis points. Round the absolute margin
-        // before restoring its sign so swapping players always sums to 10000.
-        internal static int Chance(int power,int foePower,int move,int foeMove)
-        {
-            if(power<Base||power>MaxPower)throw new ArgumentOutOfRangeException("power");
-            if(foePower<Base||foePower>MaxPower)throw new ArgumentOutOfRangeException("foePower");
-            int delta=power-foePower;
-            const int range=MaxPower-Base;
-            int margin=(800*Math.Abs(delta)+range/2)/range;
-            return 5000+2500*Advantage(move,foeMove)+Math.Sign(delta)*margin;
-        }
-
-        // The opposing view of a roll is 9999-roll.
-        internal static bool Wins(int power,int foePower,int move,int foeMove,int roll)
-        {
-            if(roll<0||roll>=10000)throw new ArgumentOutOfRangeException("roll");
-            return roll<Chance(power,foePower,move,foeMove);
         }
     }
 }

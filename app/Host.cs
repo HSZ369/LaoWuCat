@@ -65,7 +65,7 @@ namespace LaoWuCat
         readonly DispatcherTimer network=new DispatcherTimer(DispatcherPriority.Background);
         Forms.NotifyIcon tray;
         System.Drawing.Icon ico;
-        bool dirty,closed,savingFailed,arenaNotice;
+        bool dirty,closed,savingFailed;
         int ticks;
         public bool Closed {get{return closed;}}
         public bool CounterUnavailable {get;private set;}
@@ -82,6 +82,7 @@ namespace LaoWuCat
             Pet.OpenSkinGallery+=OpenSkinGallery;
             Pet.OpenGames+=delegate(int g){Open(2,g);};
             Pet.OpenArena+=delegate{Open(5,0);};
+            Pet.OpenPractice+=Panel.StartPractice;
             Pet.Changed+=delegate{dirty=true;Panel.FromPet();};
             Pet.Quit+=Quit;
             Counter.Released+=OnKey;
@@ -134,7 +135,7 @@ namespace LaoWuCat
                     if(source!=null)SetForegroundWindow(source.Handle);
                 }
             };
-            tray.BalloonTipClicked+=delegate{if(arenaNotice)Open(5,0);else Open(4,1);};
+            tray.BalloonTipClicked+=delegate{Open(4,1);};
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr hwnd);
         internal void TrayCommand(string action)
@@ -144,6 +145,7 @@ namespace LaoWuCat
                 case "skins":Open(1,0);break;
                 case "new-skins":OpenSkinGallery();break;
                 case "closet":Open(1,1);break;
+                case "practice":Panel.StartPractice();break;
                 case "duel":Open(5,0);break;
                 case "draw":Open(2,0);break;
                 case "furnace":Open(2,1);break;
@@ -155,25 +157,21 @@ namespace LaoWuCat
                 case "quit":Quit();break;
             }
         }
-        public void ArenaAlert()
-        {
-            arenaNotice=true;
-            if(tray!=null)tray.ShowBalloonTip(5000,"老吴的猫  ·  抢鱼干","好友已加入，点击确认开局。",Forms.ToolTipIcon.Info);
-        }
         public void Alert(string title,string body)
         {
-            arenaNotice=false;
             if(tray!=null)tray.ShowBalloonTip(5000,title,body.Length>130?body.Substring(0,130)+"…":body,Forms.ToolTipIcon.Info);
         }
         public void TogglePet()
         {
+            if(Panel.OnBattlefield){Open(5,0);return;}
             S.Hidden=!S.Hidden;
             if(S.Hidden) Pet.Hide();else{Pet.Show();Pet.RefreshPet();}
             dirty=true;Panel.FromPet();
         }
-        public void Home(){if(S.Hidden)TogglePet();Pet.BringHome();}
+        public void Home(){if(Panel.OnBattlefield){Open(5,0);return;}if(S.Hidden)TogglePet();Pet.BringHome();}
         public void Action(string action)
         {
+            if(Panel.OnBattlefield){Open(5,0);return;}
             if(S.Hidden)TogglePet();Pet.Act(action);
         }
         public void Change(){dirty=true;Pet.RefreshPet();}
@@ -194,7 +192,7 @@ namespace LaoWuCat
             var gift=S.Press(DateTime.Today);
             dirty=true;
             bool ticket=S.Total%PetState.TicketCost==0;
-            if(!S.Hidden){
+            if(!S.Hidden&&!Panel.OnBattlefield){
                 Pet.Hit();
                 if(S.UnlockAlert&&(ticket||gift!=null))
                     Pet.Say(gift!=null?"收到「"+gift.Name+"」"+(ticket?"  抽奖券 +1":""):"抽奖券 +1  ·  共 "+S.Tickets+" 张");

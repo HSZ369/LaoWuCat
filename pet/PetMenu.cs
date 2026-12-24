@@ -132,7 +132,8 @@ namespace LaoWuCat
             Add(Menu,Spark,"新皮肤","预览 "+Catalog.AddedCats.Length+" 款","new-skins",false);
             Add(Menu,Shirt,"装饰衣橱","试戴 · 搭配","closet",false);
             Divider(Menu);
-            Add(Menu,Fish,"局域网对战","抢鱼干","duel",false);
+            Add(Menu,PetChrome.Paw,"AI 对练","单机开打","practice",false);
+            Add(Menu,Fish,"局域网对战","自动开打","duel",false);
             Add(Menu,Spark,"扭蛋抽奖",data.Tickets+" 张券","draw",false);
             Add(Menu,Gift,"皮肤熔炉","3 合 1","furnace",false);
             Add(Menu,Gift,"礼物图鉴",data.GiftCount()+" / "+Art.GiftNames.Length,"album",false);
@@ -161,7 +162,8 @@ namespace LaoWuCat
                 Add(skins,worn?Check:CatHead,cat.Name,worn?"当前":"×"+data.Qty(cat.Id),"skin:"+cat.Id,worn);
             }
             Add(Menu,Shirt,"装饰衣橱","试戴 · 搭配","closet",false);
-            Add(Menu,Fish,"局域网对战","抢鱼干","duel",false);
+            Add(Menu,PetChrome.Paw,"AI 对练","单机开打","practice",false);
+            Add(Menu,Fish,"局域网对战","自动开打","duel",false);
             Add(Menu,Spark,"扭蛋抽奖",data.Tickets+" 张券","draw",false);
             Add(Menu,Gift,"皮肤熔炉","3 合 1","furnace",false);
             Divider(Menu);

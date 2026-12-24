@@ -1,17 +1,17 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Threading;
 
 namespace LaoWuCat
 {
-    internal enum DuelPhase { Waiting, Connecting, Confirm, Choosing, Result, Finished, Closed }
+    internal enum DuelPhase { Waiting, Connecting, Fighting, Finished, Closed }
 
-    // Nothing in a participant card identifies a Windows account, workstation,
-    // saved collection, or typing history. Never deserialize a peer's profile.
+    // Cards contain the equipped catalogue IDs and a capped power snapshot.
+    // No Windows account, saved collection or typing history leaves the device.
     internal sealed class DuelPlayer
     {
         internal readonly Outfit Look;
@@ -24,16 +24,22 @@ namespace LaoWuCat
             Power=BattleRules.Power(owner).Total;
         }
         DuelPlayer(Outfit outfit,int power){Look=outfit;Power=power;}
+        internal static DuelPlayer Sparring(DuelPlayer me,DuelPlayer previous,Random random)
+        {
+            var cats=Catalog.Cats.Where(c=>c.Id!=me.Look.Skin&&(previous==null||c.Id!=previous.Look.Skin)).ToArray();
+            int power=random.Next(Math.Max(BattleRules.Base,me.Power-80),Math.Min(BattleRules.MaxPower,me.Power+80)+1);
+            return new DuelPlayer(new Outfit{Skin=cats[random.Next(cats.Length)].Id},power);
+        }
         internal string Card()
         {
-            return "P|1|"+Power.ToString(CultureInfo.InvariantCulture)+"|"+Look.Skin+"|"+Look.Hat+"|"+Look.Neck+"|"+Look.Effect+"|"+Look.Prop;
+            return "P|2|"+Power.ToString(CultureInfo.InvariantCulture)+"|"+Look.Skin+"|"+Look.Hat+"|"+Look.Neck+"|"+Look.Effect+"|"+Look.Prop;
         }
         internal static DuelPlayer Parse(string[] fields)
         {
             int power;
-            if(fields.Length!=8||fields[0]!="P"||fields[1]!="1"||
+            if(fields.Length!=8||fields[0]!="P"||fields[1]!="2"||
                !Int32.TryParse(fields[2],NumberStyles.None,CultureInfo.InvariantCulture,out power)||
-               power<BattleRules.Base||power>BattleRules.MaxPower)return null;
+               power<BattleRules.Base||power>BattleRules.MaxPower||fields[2]!=power.ToString(CultureInfo.InvariantCulture))return null;
             var look=new Outfit();
             for(int group=0;group<5;group++){
                 string id=fields[group+3];
@@ -46,74 +52,76 @@ namespace LaoWuCat
         }
     }
 
-    internal sealed class DuelRound
-    {
-        internal readonly int Mine,Theirs,Chance;
-        internal readonly bool Won;
-        internal DuelRound(int mine,int theirs,int chance,bool won)
-        {Mine=mine;Theirs=theirs;Chance=chance;Won=won;}
-    }
-
-    // Only the UI dispatcher mutates the match. Timers and delayed link callbacks
-    // cannot advance a session that was replaced, closed or timed out.
+    // Only the UI dispatcher mutates the match. Events from disposed links
+    // cannot advance a replacement room.
     internal sealed class LanDuel : IDisposable
     {
+        internal const int IntroMs=1900,OutroMs=2600;
+        enum Step { Commit, Reveal, Verify, Go, Ack }
         readonly LanLink link;
         readonly Dispatcher dispatcher;
         readonly DispatcherTimer timer;
         readonly Stopwatch clock=new Stopwatch();
-        int duration;
-        bool connected,disposed,shown,peerShown;
-        string pledge,secret;
-        int contribution;
+        Step step;
+        int duration,clipMs,leadMs;
+        long sentAt;
+        bool started,connected,disposed,shown,peerShown;
+        string pledge,secret,fingerprint;
         internal readonly bool Hosting;
         internal readonly DuelPlayer Me;
         internal DuelPlayer Other {get;private set;}
-        internal readonly List<DuelRound> Results=new List<DuelRound>(5);
         internal DuelPhase Phase {get;private set;}
         internal int Match {get;private set;}
-        internal int Round {get;private set;}
-        internal int Mine {get;private set;}
-        internal int Theirs {get;private set;}
-        internal int Choice {get;private set;}
         internal bool Ready {get;private set;}
         internal bool PeerReady {get;private set;}
-        internal bool PeerLocked {get{return pledge!=null;}}
         internal bool Active {get{return !disposed;}}
+        internal bool IsPractice {get{return link==null;}}
         internal string Notice {get;private set;}
         internal int Seconds {get;private set;}
         internal string Code {get{return Hosting&&Phase==DuelPhase.Waiting?link.Code:"";}}
+        internal AutoFight Fight {get;private set;}
+        internal bool Won {get{return Fight!=null&&Fight.LeftWon==Hosting;}}
+#if TEST
+        internal int TestSpeed=1;
+        int Speed {get{return Math.Max(1,TestSpeed);}}
+#else
+        const int Speed=1;
+#endif
+        internal int ElapsedMs {get{
+            if(Phase==DuelPhase.Finished)return clipMs;
+            return Phase==DuelPhase.Fighting?(int)Math.Min(clipMs,(clock.ElapsedMilliseconds+leadMs)*Speed):0;
+        }}
         internal event Action Changed;
         internal event Action<int> Countdown;
         internal event Action<bool> Completed;
 
+        internal static LanDuel Practice(Dispatcher ui,PetState data){return new LanDuel(ui,null,true,data);}
         internal LanDuel(Dispatcher ui,LanLink transport,bool hosting,PetState data)
         {
             dispatcher=ui;link=transport;Hosting=hosting;
-            Me=new DuelPlayer(data);Choice=-1;Notice="";
+            Me=new DuelPlayer(data);Notice="";
             timer=new DispatcherTimer(DispatcherPriority.Background,ui);
-            timer.Interval=TimeSpan.FromMilliseconds(150);timer.Tick+=Tick;
-            link.Connected+=Connected;
-            link.Received+=Received;
-            link.Closed+=Lost;
-            SetPhase(hosting?DuelPhase.Waiting:DuelPhase.Connecting,hosting?180:18);
+            timer.Interval=TimeSpan.FromMilliseconds(60);timer.Tick+=Tick;
+            if(!IsPractice){
+                link.Connected+=Connected;
+                link.Received+=Received;
+                link.Closed+=Lost;
+            }
+            bool waiting=hosting&&!IsPractice;
+            SetPhase(waiting?DuelPhase.Waiting:DuelPhase.Connecting,waiting?180:18);
         }
-        bool started;
         internal void Start()
         {
             if(disposed||started)return;
             started=true;
+            if(IsPractice){BeginMatch();return;}
             clock.Restart();timer.Start();
             try{link.Start();}catch{End("房间未能启动，请检查当前网络后重试。");}
         }
         void Post(Action action)
         {
             if(dispatcher.HasShutdownStarted)return;
-            dispatcher.BeginInvoke(new Action(delegate{
-                if(disposed)return;
-                if(Expired())return;
-                action();
-            }),DispatcherPriority.Normal);
+            dispatcher.BeginInvoke(new Action(delegate{if(!Expired())action();}),DispatcherPriority.Normal);
         }
         void Connected()
         {
@@ -124,131 +132,145 @@ namespace LaoWuCat
             });
         }
         void Received(string message){Post(()=>Handle(message));}
-        void Lost(string message){Post(()=>End(String.IsNullOrWhiteSpace(message)?"对方已离开房间。":message));}
+        void Lost(string message){Post(()=>End(Phase==DuelPhase.Fighting?"对方已断开，本局不计战绩。":message));}
         void Redraw(){if(Changed!=null)Changed();}
         void SetPhase(DuelPhase phase,int seconds)
         {
-            Phase=phase;Seconds=seconds;duration=seconds;clock.Restart();
+            Phase=phase;Seconds=duration=seconds;clock.Restart();
         }
         bool Expired()
         {
             if(disposed)return true;
-            if(clock.ElapsedMilliseconds<duration*1000L)return false;
+            if(IsPractice||clock.ElapsedMilliseconds<(duration+(Phase==DuelPhase.Fighting?15:0))*1000L)return false;
             End(Phase==DuelPhase.Waiting?"邀请码已过期，请重新创建房间。":
                 Phase==DuelPhase.Connecting?"连接超时，请确认两台电脑在同一网段，房间仍然开放。":
-                Phase==DuelPhase.Finished?"房间已到期，本局战绩已保存。":"等待超时，已关闭房间。本局不计胜负。");
+                Phase==DuelPhase.Finished?"房间已到期，本局战绩已保存。":"等待对方播放超时，本局不计战绩。");
             return true;
         }
         void Tick(object sender,EventArgs e)
         {
             if(Expired())return;
-            if(Phase==DuelPhase.Result&&!shown&&clock.ElapsedMilliseconds>=2850){
+            if(Phase==DuelPhase.Fighting&&!shown&&ElapsedMs>=clipMs){
                 shown=true;
-                if(Send("N|"+Tag()))Advance();
-                return;
+                if(IsPractice){Finish();return;}
+                if(!Send("N|"+Tag())||!Acknowledge())return;
             }
-            int next=duration-(int)(clock.ElapsedMilliseconds/1000);
+            int next=Phase==DuelPhase.Fighting?(clipMs-ElapsedMs+999)/1000:duration-(int)(clock.ElapsedMilliseconds/1000);
             if(next!=Seconds){Seconds=next;if(Countdown!=null)Countdown(next);}
         }
-        string Tag(){return Match.ToString(CultureInfo.InvariantCulture)+"|"+Round.ToString(CultureInfo.InvariantCulture);}
+        string Tag(){return Match.ToString(CultureInfo.InvariantCulture);}
         string Next(){return (Match+1).ToString(CultureInfo.InvariantCulture);}
         internal void Accept()
         {
-            if(Expired()||Ready||Other==null||(Phase!=DuelPhase.Confirm&&Phase!=DuelPhase.Finished))return;
+            if(Expired()||Ready||Phase!=DuelPhase.Finished)return;
+            if(IsPractice){BeginMatch();return;}
             Ready=true;
             if(Send("R|"+Next()))CheckReady();
         }
-        void CheckReady()
-        {
-            if(Ready&&PeerReady){
-                Match++;Round=Mine=Theirs=0;Results.Clear();
-                Ready=PeerReady=false;
-                BeginTurn();
-            }
-            Redraw();
-        }
-        void BeginTurn()
-        {
-            Round++;Choice=-1;pledge=secret=null;shown=peerShown=false;
-            SetPhase(DuelPhase.Choosing,60);
-        }
-        void Advance()
-        {
-            if(!peerShown||!shown)return;
-            BeginTurn();Redraw();
-        }
+        void CheckReady(){if(Ready&&PeerReady)BeginMatch();else Redraw();}
 
-        // Simultaneous choices. Both peers first commit to their move and a
-        // fresh random contribution. Neither can change it after seeing the
-        // other's move. Both independently calculate the host's result.
-        string Commit(bool host,string move,string token)
+        void BeginMatch()
         {
-            string plain="LWC-DUEL-1|"+(host?"H":"G")+"|"+Tag()+"|"+move+"|"+token;
-            using(var hash=SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(Encoding.ASCII.GetBytes(plain)));
-        }
-        static int ReadRoll(byte[] bytes){return bytes[0]*256+bytes[1];}
-        internal void Choose(int move)
-        {
-            if(Expired()||Phase!=DuelPhase.Choosing||Choice>=0||move<0||move>2)return;
-            var bytes=new byte[18];
-            using(var random=RandomNumberGenerator.Create()){
-                do{random.GetBytes(bytes);}while(ReadRoll(bytes)>=60000);
+            Match++;Ready=PeerReady=shown=peerShown=false;
+            Fight=null;clipMs=leadMs=0;
+            var bytes=new byte[24];
+            using(var rng=RandomNumberGenerator.Create())rng.GetBytes(bytes);
+            if(IsPractice){
+                var random=new Random(BitConverter.ToInt32(bytes,0));
+                Other=DuelPlayer.Sparring(Me,Other,random);
+                Prepare(random.Next());Play();return;
             }
-            contribution=ReadRoll(bytes)%10000;
-            Choice=move;secret=Convert.ToBase64String(bytes);
-            if(!Send("C|"+Tag()+"|"+Commit(Hosting,move.ToString(CultureInfo.InvariantCulture),secret)))return;
-            Reveal();
+            SetPhase(DuelPhase.Connecting,15);step=Step.Commit;
+            secret=Convert.ToBase64String(bytes);
+            if(Send("C|"+Tag()+"|"+Commit(Hosting,secret)))Redraw();
         }
-        void Reveal()
+        static byte[] Hash(string text)
         {
-            if(Choice>=0&&PeerLocked&&!Send("D|"+Tag()+"|"+Choice.ToString(CultureInfo.InvariantCulture)+"|"+secret))return;
-            Redraw();
+            using(var hash=SHA256.Create())return hash.ComputeHash(Encoding.ASCII.GetBytes(text));
         }
-        static byte[] Decode(string value,int length)
+        string Commit(bool host,string token)
+        {
+            return Convert.ToBase64String(Hash("LWC-AUTO-2|"+Tag()+"|"+(host?"H":"G")+"|"+token));
+        }
+        static bool ValidToken(string value,int length)
         {
             try{
                 var bytes=Convert.FromBase64String(value);
-                return bytes.Length==length&&Convert.ToBase64String(bytes)==value?bytes:null;
-            }catch(FormatException){return null;}
+                return bytes.Length==length&&Convert.ToBase64String(bytes)==value;
+            }catch(FormatException){return false;}
+        }
+        void Prepare(int seed)
+        {
+            Fight=AutoFight.Create(Hosting?Me.Power:Other.Power,Hosting?Other.Power:Me.Power,seed);
+            clipMs=IntroMs+OutroMs;
+            foreach(var beat in Fight.Beats)clipMs+=beat.DurationMs;
+        }
+        // Both sides commit before revealing. The host always plays on the
+        // left, including on the guest's screen. Verify the entire script
+        // before either client starts its animation.
+        void Reveal(string theirs)
+        {
+            string left=Hosting?Me.Card():Other.Card(),right=Hosting?Other.Card():Me.Card();
+            var hash=Hash("LWC-SEED-2|"+Tag()+"|"+left+"|"+right+"|"+(Hosting?secret+"|"+theirs:theirs+"|"+secret));
+            secret=pledge=null;
+            Prepare(BitConverter.ToInt32(hash,0)&Int32.MaxValue);
+            var script=new StringBuilder(Convert.ToBase64String(hash));
+            foreach(var b in Fight.Beats)script.AppendFormat(CultureInfo.InvariantCulture,
+                "|{0},{1},{2},{3},{4},{5}",b.LeftAttacks?1:0,(int)b.Move,(int)b.Defense,b.LeftHp,b.RightHp,b.DurationMs);
+            fingerprint=Convert.ToBase64String(Hash(script.ToString()));
+            step=Step.Verify;
+            Send("A|"+Tag()+"|"+fingerprint);
+        }
+        void Play()
+        {
+            SetPhase(DuelPhase.Fighting,(clipMs+999)/1000);timer.Start();Redraw();
+        }
+        bool Acknowledge(){return !shown||!peerShown||Send("F|"+Tag());}
+        void Finish()
+        {
+            SetPhase(DuelPhase.Finished,IsPractice?0:90);
+            if(IsPractice)timer.Stop();
+            else if(Completed!=null)Completed(Won);
+            Redraw();
         }
         void Handle(string message)
         {
             if(!connected||String.IsNullOrEmpty(message)||message.Length>255){Invalid();return;}
             var f=message.Split('|');
             if(Other==null){
+                if(f.Length>=2&&f[0]=="P"&&f[1]!="2"){End("联机版本不同，请双方升级到同一版本后重新开房。");return;}
                 if(Phase!=DuelPhase.Connecting||(Other=DuelPlayer.Parse(f))==null){Invalid();return;}
-                SetPhase(DuelPhase.Confirm,90);Redraw();return;
+                BeginMatch();return;
             }
-            if((Phase==DuelPhase.Confirm||Phase==DuelPhase.Finished)&&!PeerReady&&message=="R|"+Next()){
+            if(Phase==DuelPhase.Finished&&!PeerReady&&message=="R|"+Next()){
                 PeerReady=true;CheckReady();return;
             }
-            if(Phase==DuelPhase.Result&&!peerShown&&message=="N|"+Tag()){
-                peerShown=true;Advance();return;
+            if(Phase==DuelPhase.Fighting){
+                // A completed playback and the peer's receipt are both
+                // required. Dropping the connection mid-fight earns nothing.
+                if(!peerShown&&message=="N|"+Tag()){peerShown=true;Acknowledge();return;}
+                if(shown&&peerShown&&message=="F|"+Tag()){Finish();return;}
             }
-            if(Phase!=DuelPhase.Choosing||f.Length<4||f[1]+"|"+f[2]!=Tag()){Invalid();return;}
-            if(f[0]=="C"&&f.Length==4&&!PeerLocked&&Decode(f[3],32)!=null){
-                pledge=f[3];Reveal();return;
+            if(Phase!=DuelPhase.Connecting||f.Length<2||f[1]!=Tag()){Invalid();return;}
+            if(step==Step.Commit&&f[0]=="C"&&f.Length==3&&ValidToken(f[2],32)){
+                pledge=f[2];step=Step.Reveal;Send("D|"+Tag()+"|"+secret);return;
             }
-            if(f[0]=="D"&&f.Length==5&&PeerLocked&&Choice>=0&&f[3].Length==1&&
-                f[3][0]>='0'&&f[3][0]<='2'&&Commit(!Hosting,f[3],f[4])==pledge){
-                byte[] roll=Decode(f[4],18);
-                if(roll==null||ReadRoll(roll)>=60000){Invalid();return;}
-                Resolve(f[3][0]-'0',(contribution+ReadRoll(roll))%10000);return;
+            if(step==Step.Reveal&&f[0]=="D"&&f.Length==3&&ValidToken(f[2],24)&&Commit(!Hosting,f[2])==pledge){
+                Reveal(f[2]);return;
+            }
+            if(step==Step.Verify&&message=="A|"+Tag()+"|"+fingerprint){
+                step=Hosting?Step.Ack:Step.Go;
+                if(Hosting){sentAt=clock.ElapsedMilliseconds;Send("G|"+Tag());}
+                return;
+            }
+            // Compensate for the acknowledgement's flight time without
+            // relying on synchronised Windows clocks.
+            if(step==Step.Go&&message=="G|"+Tag()){if(Send("K|"+Tag()))Play();return;}
+            if(step==Step.Ack&&message=="K|"+Tag()){
+                leadMs=(int)Math.Min(200,(clock.ElapsedMilliseconds-sentAt)/2);
+                Play();return;
             }
             Invalid();
-        }
-        void Resolve(int theirs,int roll)
-        {
-            int chance=BattleRules.Chance(Me.Power,Other.Power,Choice,theirs);
-            bool take=BattleRules.Wins(Me.Power,Other.Power,Choice,theirs,Hosting?roll:9999-roll);
-            Results.Add(new DuelRound(Choice,theirs,chance,take));
-            if(take)Mine++;else Theirs++;
-            secret=pledge=null;
-            if(Math.Max(Mine,Theirs)==BattleRules.TargetWins){
-                SetPhase(DuelPhase.Finished,90);
-                if(Completed!=null)Completed(Mine>Theirs);
-            }else SetPhase(DuelPhase.Result,20);
-            Redraw();
         }
         bool Send(string message)
         {
@@ -268,6 +290,7 @@ namespace LaoWuCat
             if(disposed)return;
             disposed=true;secret=pledge=null;
             timer.Stop();timer.Tick-=Tick;clock.Stop();
+            if(IsPractice)return;
             link.Connected-=Connected;link.Received-=Received;link.Closed-=Lost;
             link.Dispose();
         }

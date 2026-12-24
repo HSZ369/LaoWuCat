@@ -8,15 +8,15 @@
 
 ## 恢复官方参考素材
 
-从项目根目录选择以下方式之一，使用原版 8.1.0 安装包。
+从项目根目录选择以下方式之一，使用原版 8.1.1 安装包。
 
 ```powershell
-.\Restore-Assets.ps1 -InstallerPath 'D:\Downloads\LaoWuCat-Setup-8.1.0.exe'
+.\Restore-Assets.ps1 -InstallerPath 'D:\Downloads\LaoWuCat-Setup-8.1.1.exe'
 # 或从 GitHub 取得同一个发行包
 .\Restore-Assets.ps1 -Download
 ```
 
-官方安装包 SHA-256 为 `3F4F9AC9BCDEAB5C4D8717BC6AB63792041A597F6E93627AA9A95047F23003A4`。脚本用 [签名快照](release-8.1.0.json) 和内置公钥校验包，使用 .NET 反射只读模式提取 34 张 PNG、12 张 LWSKIN 图集和 1 个 ICO，依据 [文件表](resources.json) 逐个核对。素材目录已在 Git 忽略列表中。不要把重新编译生成的安装包用作参考安装包。
+官方安装包 SHA-256 为 `9EAF23AA648C0468B1208D5B1ED1D03A7C2C52867BE83D56BFDD1A6670F3780A`。脚本用 [签名快照](release-8.1.1.json) 和内置公钥校验包，使用 .NET 反射只读模式提取 34 张 PNG、12 张 LWSKIN 图集和 1 个 ICO，依据 [文件表](resources.json) 逐个核对。素材目录已在 Git 忽略列表中。不要把重新编译生成的安装包用作参考安装包。
 
 ## 使用自己的素材
 

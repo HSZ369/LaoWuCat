@@ -13,15 +13,21 @@ namespace LaoWuCat
         TextBlock arenaClock,arenaTotal,arenaKeys,arenaGap,arenaHistory;
         Border typingMeter;
         int lastBalance=-1;
-        bool ArenaLive {get{return room!=null&&room.Active;}}
+        DesktopFight battlefield;
+        bool returnAfterFight;
+        internal bool OnBattlefield {get{return battlefield!=null;}}
+        bool ArenaLive {get{return room!=null&&room.Active&&(!room.IsPractice||room.Phase!=DuelPhase.Finished);}}
 #if TEST
         internal bool LoopbackArena;
+        internal int ArenaTestSpeed=1;
+        internal DesktopFight Stage { get{return battlefield;} }
         internal LanDuel CurrentRoom {get{return room;}}
 #endif
         internal void CloseArena()
         {
             var old=room;room=null;
             if(old!=null)old.Dispose();
+            StopFight();
             ResetArenaView();
         }
         void ResetArenaView()
@@ -32,7 +38,7 @@ namespace LaoWuCat
         void BackToArena(){CloseArena();Navigate(5);}
         void ExitArena()
         {
-            if(ArenaLive&&(room.Phase==DuelPhase.Choosing||room.Phase==DuelPhase.Result)){
+            if(ArenaLive&&room.Phase==DuelPhase.Fighting&&!room.IsPractice){
                 Ask("离开对战？","现在离开，双方会断开连接。这局不计胜负，也不会消耗皮肤或抽奖券。","退出对战",BackToArena);
             }else BackToArena();
         }
@@ -42,12 +48,12 @@ namespace LaoWuCat
             if(d==null){ArenaLobby();return;}
             bool closed=d.Phase==DuelPhase.Closed;
             IconButton(body,0,1,33,"back","离开房间",ExitArena,White);
-            L(body,closed?"连接已结束":d.Phase==DuelPhase.Waiting?"邀请好友":d.Phase==DuelPhase.Connecting?"加入房间":"抢鱼干",43,3,19,Ink,true);
-            if(!closed&&d.Active&&d.Phase!=DuelPhase.Result){
+            L(body,closed?"连接已结束":d.Phase==DuelPhase.Waiting?"邀请好友":d.Phase==DuelPhase.Connecting?"加入房间":d.IsPractice?"AI 对练":"好友对战",43,3,19,Ink,true);
+            if(!closed&&d.Active&&(!d.IsPractice||d.Phase==DuelPhase.Fighting)){
                 Box(body,235,6,66,24,Soft,12);
                 arenaClock=L(body,"",235,8,13,Green,true,66,true);TickRoom(d.Seconds);
             }
-            B(body,310,2,94,31,closed||d.Phase==DuelPhase.Finished?"返回大厅":d.Hosting?"关闭房间":"退出房间",ExitArena,White,Ink,11,12);
+            B(body,310,2,94,31,closed||d.Phase==DuelPhase.Finished?"返回大厅":d.IsPractice?"结束对练":d.Hosting?"关闭房间":"退出房间",ExitArena,White,Ink,11,12);
             if(d.Phase==DuelPhase.Waiting||d.Phase==DuelPhase.Connecting||closed)WaitingRoom(d);
             else ArenaMatch(d);
         }
@@ -73,14 +79,14 @@ namespace LaoWuCat
         void ArenaLobby()
         {
             var stats=BattleRules.Power(s);
-            L(body,"局域网对战",2,3,19,Ink,true);
+            L(body,"桌面对战",2,3,19,Ink,true);
             B(body,310,2,94,31,"玩法说明",ArenaHelp,White,Green,11,12);
             ArenaBanner(body,45);
-            Chip(body,20,64,88,"抢鱼干  ·  1 对 1","#D5F3D6",Ink);
+            Chip(body,20,64,102,"AI 自动对战","#D5F3D6",Ink);
             L(body,"我的战力   ·   "+Catalog.NameOf(s.Skin),22,94,12.5,"#D4F6E1",true,187);
             arenaTotal=Num(body,"",19,104,46,White);
             L(body,"基础 100    ·    上限 1,000",22,171,11.5,"#C7E6D9");
-            PetArt(body,222,42,154,s,6,s.Paused);
+            PetArt(body,222,42,154,s,26,s.Paused);
             Box(body,0,214,W,136,White,18);
             Box(body,201,235,1,93,Faint,0);
             for(int i=0;i<2;i++){
@@ -98,31 +104,30 @@ namespace LaoWuCat
             arenaHistory=L(body,"",222,285,12,Ink,true,168);
             arenaGap=L(body,"",222,308,11.5,Sub,false,170);
             RefreshPower();
-            I(body,"duel",3,369,19,Green);
-            L(body,"我的战绩",28,369,13,Ink,true);
-            L(body,Short(s.DuelWins)+" 胜   "+Short(s.DuelLosses)+" 负",101,369,13,Green,true,175);
-            L(body,"五局三胜",301,369,12,Sub,false,100).TextAlignment=TextAlignment.Right;
-            B(body,0,404,196,49,"创建房间",CreateRoom,Ink,White,14,15);
-            B(body,208,404,196,49,"加入房间",JoinRoom,Mint,Ink,14,15);
-            L(body,"两台电脑需在同一网段，使用前请确认公司允许设备互连。",0,466,11.5,Sub,false,W,true);
-            L(body,"对战只交换造型、战力和对局数据，不发送按键记录。",0,487,11.5,Sub,false,W,true);
+            I(body,"duel",3,365,19,Green);
+            L(body,"联机战绩",29,365,13,Ink,true);
+            L(body,Short(s.DuelWins)+" 胜   "+Short(s.DuelLosses)+" 负",105,365,13,Green,true,180);
+            L(body,"对练不计战绩",293,366,12,Sub,false,109).TextAlignment=TextAlignment.Right;
+            B(body,0,403,150,48,"开始 AI 对练",StartPractice,Ink,White,14,14);
+            B(body,160,403,117,48,"创建房间",CreateRoom,Mint,Ink,14,14);
+            B(body,287,403,117,48,"加入房间",JoinRoom,Mint,Ink,14,14);
+            L(body,"单机可直接对练。联机时，好友加入后两只猫自动开打。",0,462,12,Ink,false,W,true);
+            L(body,"联机需在同一网段，请先确认公司允许设备互连。",0,485,11.5,Sub,false,W,true);
         }
         void ArenaHelp()
         {
-            var help=Dialog("抢鱼干怎么玩",536);
-            L(help,"先拿到 3 条鱼干就赢了",20,58,15,Green,true);
-            Paragraph(help,"双方确认后开始。每回合有 60 秒，选定后无法修改。双方都锁定后同时亮招，每回合只发 1 条鱼干。",20,86,350);
-            for(int i=0;i<3;i++){
-                double x=20+119*i;
-                Box(help,x,142,112,80,MoveWash[i],13);
-                MovePicture(help,i,x+36,149,40);
-                L(help,BattleRules.Moves[i]+" 克 "+BattleRules.Moves[(i+2)%3],x,193,12,Ink,true,112,true);
-            }
-            Paragraph(help,"同战力、同招式时，各有 50% 机会获胜。克制对方时加 25 个百分点，被克制时减 25 个百分点。战力差最多影响 8 个百分点。",20,235,352);
-            L(help,"战力怎么算",20,315,15,Green,true);
-            Paragraph(help,"基础 100 分。除初始三款外，每种猫按普通到传说分别加 7、8、11、14、17 分，重复和装饰不计。累计敲键越多，打字战力越高，前期提升更快。两项各封顶 450 分。",20,343,352,12.5);
-            L(help,"进房时固定战力与造型。胜负只记战绩，不消耗收藏。",20,442,12,Green,true);
-            B(help,20,476,352,41,"知道了",Dismiss);
+            var help=Dialog("两只猫怎么打",542);
+            Box(help,20,59,352,75,Soft,14);
+            I(help,"duel",35,83,26,Green);
+            L(help,"桌面自动开打，约 20 秒一局",75,71,15,Green,true);
+            L(help,"不用选招，打完后桌宠自动归位。",75,99,12,Ink);
+            L(help,"看猫咪自己出招",20,153,15,Ink,true);
+            Paragraph(help,"两只猫各有 100 点生命。AI 会根据体力、血量和对手的动作决定是挥爪、飞扑、冲刺还是佯攻，也会格挡、闪避和反击。先把对方的生命打到 0 就赢。",20,181,352);
+            L(help,"战力怎么算",20,263,15,Ink,true);
+            Paragraph(help,"基础 100 分。除初始三款外，皮肤从普通到传说每款加 7、8、11、14、17 分，重复和装饰不加分。打字越多，战力越高。皮肤和打字各最多加 450 分。",20,291,352);
+            L(help,"和朋友联机",20,370,15,Ink,true);
+            Paragraph(help,"进房时锁定造型和战力，只交换造型、战力和对局数据。双方看完才记战绩，不消耗皮肤或抽奖券。",20,398,352);
+            B(help,20,479,352,42,"知道了",Dismiss);
         }
         bool CanOpenRoom()
         {
@@ -141,7 +146,7 @@ namespace LaoWuCat
             }catch{addresses=new string[0];}
             int height=addresses.Length==0?334:244+Math.Min(2,addresses.Length-1)*45;
             var c=Dialog("选择局域网",height);
-            Paragraph(c,"选择与好友相连的本机 IPv4 地址，点击后开放一个双人房间。邀请码包含这个地址，只发给可信的好友。",20,58,352);
+            Paragraph(c,"选择和好友处于同一网段的本机地址。邀请码包含此地址，仅发给可信好友。好友加入后自动开打。",20,58,352);
             if(addresses.Length==0){
                 Box(c,20,126,352,78,Peach);
                 Paragraph(c,"没有可用的局域网地址。请先接入允许设备互连的有线网络或 Wi-Fi。",34,140,321,13,Alert);
@@ -165,7 +170,7 @@ namespace LaoWuCat
         {
             if(!CanOpenRoom())return;
             var c=Dialog("加入好友的房间",306);
-            Paragraph(c,"粘贴好友发来的 27 位邀请码。请确保两台电脑在同一网段，只加入你信任的房间。",20,58,352);
+            Paragraph(c,"粘贴同一网段好友发来的 27 位邀请码，连接成功后直接在桌面开打。双方需使用相同的对战版本。",20,58,352);
             Box(c,20,119,352,47,White,12,"#A7D5C0");
             var code=A(c,new TextBox{FontFamily=new FontFamily("Consolas"),FontSize=17,FontWeight=FontWeights.Bold,Width=328,Height=36,
                 VerticalContentAlignment=VerticalAlignment.Center,MaxLength=64,CharacterCasing=CharacterCasing.Upper,Background=Brushes.Transparent,
@@ -198,22 +203,65 @@ namespace LaoWuCat
                 if(hosting)Toast(message);
                 return message;
             }
-            Dismiss();room=d;
-            DuelPhase previous=d.Phase;
+            Dismiss();AttachRoom(d);
+            return null;
+        }
+        internal void StartPractice()
+        {
+            if(host.Closed)return;
+            if(room!=null&&(!room.Active||room.IsPractice&&room.Phase==DuelPhase.Finished))CloseArena();
+            if(room!=null||Updating){
+                host.Open(5,0);
+                Toast(Updating?"更新完成后再开始对练":"已在房间中，请先返回大厅");
+                return;
+            }
+            AttachRoom(LanDuel.Practice(Dispatcher,s));
+        }
+        void AttachRoom(LanDuel d)
+        {
+            room=d;
+#if TEST
+            d.TestSpeed=ArenaTestSpeed;
+#endif
             d.Changed+=delegate{
                 if(room!=d||host.Closed)return;
-                bool needsAttention=d.Phase==DuelPhase.Confirm&&previous!=d.Phase;
-                previous=d.Phase;
-                if(page==5&&!s.Mini)Build();
-                if(needsAttention&&(page!=5||!IsVisible||s.Mini||WindowState==WindowState.Minimized)){
-                    if(IsVisible&&!s.Mini&&WindowState!=WindowState.Minimized)Toast("好友已加入，请到「对战」确认开局");
-                    else host.ArenaAlert();
-                }
+                if(d.Phase==DuelPhase.Fighting){
+                    if(battlefield==null){
+                        var stage=new DesktopFight(d,host.Pet,this,s.Size);
+#if TEST
+                        if(LoopbackArena)stage.Opacity=0;
+#endif
+                        battlefield=stage;
+                        if(host.Pet.IsVisible)host.Pet.Hide();
+                        if(IsVisible&&page==5&&!s.Mini&&WindowState!=WindowState.Minimized)WatchFight();
+                        stage.Show();
+                    }
+                }else StopFight();
+                if(page==5&&!s.Mini&&IsVisible)Build();
             };
             d.Countdown+=TickRoom;
-            d.Completed+=delegate(bool won){if(room==d&&!host.Closed){s.RecordDuel(won);host.Save();}};
-            Build();d.Start();
-            return null;
+            d.Completed+=delegate(bool won){if(room==d&&!host.Closed&&!d.IsPractice){s.RecordDuel(won);host.Save();}};
+            if(!d.IsPractice)Build();
+            d.Start();
+        }
+        void WatchFight()
+        {
+            returnAfterFight=true;
+            Hide();
+        }
+        void StopFight()
+        {
+            var stage=battlefield;
+            if(stage==null)return;
+            battlefield=null;stage.Close();
+            bool show=returnAfterFight;
+            returnAfterFight=false;
+            if(host.Closed)return;
+            if(!s.Hidden&&!host.Pet.IsVisible){host.Pet.Show();host.Pet.RefreshPet();}
+            if(show&&!IsVisible&&room!=null){
+                bool activate=ShowActivated;
+                try{ShowActivated=false;Show();}finally{ShowActivated=activate;}
+            }
         }
         void WaitingRoom(LanDuel d)
         {
@@ -228,14 +276,14 @@ namespace LaoWuCat
                 if(code.Length==27)code=code.Substring(0,9)+"  "+code.Substring(9,9)+"  "+code.Substring(18);
                 Box(body,17,296,370,58,Soft,14);
                 var label=L(body,code,18,313,18,Green,true,368,true);label.FontFamily=new FontFamily("Consolas");
-                L(body,"仅对本房间有效，有人加入后立即失效。",0,364,11.5,Sub,false,W,true);
+                L(body,"好友加入后自动开打，邀请码随即失效。",0,364,11.5,Sub,false,W,true);
                 B(body,0,412,W,46,"复制邀请码",delegate{
                     if(room!=d||d.Code.Length!=27)return;
                     try{Clipboard.SetText(d.Code);Toast("已复制，发给同一网段的好友即可");}
                     catch{Toast("剪贴板忙，请重试或手动输入邀请码");}
                 });
             }else{
-                string note=closed?d.Notice:"请保持房间开启。连接后双方都同意才会开始对战。";
+                string note=closed?d.Notice:"正在同步双方造型和战力，连接成功后两只猫会在桌面自动开打。";
                 var para=Paragraph(body,note,36,267,332,13,closed?Alert:Sub);para.TextAlignment=TextAlignment.Center;
                 B(body,0,412,W,46,closed?"回到对战大厅":"取消连接",BackToArena);
             }

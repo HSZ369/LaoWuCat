@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $AppPath,
     [Parameter(Mandatory = $true)] [string] $OutputPath,
-    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')] [string] $Version = '8.1.0',
+    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')] [string] $Version = '8.1.1',
     [switch] $TestBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -69,14 +69,18 @@ try {
     if ($TestBuild) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Checks.cs') -Destination $work }
     $icon = Join-Path $project 'assets\app.ico'
     if (Test-Path -LiteralPath $icon) { Copy-Item -LiteralPath $icon -Destination (Join-Path $work 'App.ico') }
-    # Extract a single transparent frame from the original gift animation for the installer.
-    Add-Type -AssemblyName System.Drawing
-    $sheet = [Drawing.Bitmap]::FromFile((Join-Path $project 'assets\original\gifts.png'))
+    # Keep the same RGBA gift frame, encoded more compactly in both executables.
+    Add-Type -AssemblyName PresentationCore,WindowsBase
+    $sheet = [IO.File]::OpenRead((Join-Path $project 'assets\original\gifts.png'))
     try {
-        $edge = [int]($sheet.Width/3)
-        $cell = $sheet.Clone([Drawing.Rectangle]::new($edge,2*$edge,$edge,$edge),[Drawing.Imaging.PixelFormat]::Format32bppArgb)
-        try { $cell.Save((Join-Path $work 'Hero.png'), [Drawing.Imaging.ImageFormat]::Png) } finally { $cell.Dispose() }
+        $frame = [Windows.Media.Imaging.BitmapFrame]::Create($sheet, [Windows.Media.Imaging.BitmapCreateOptions]::IgnoreColorProfile, [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
     } finally { $sheet.Dispose() }
+    $edge = [int]($frame.PixelWidth / 3)
+    $crop = [Windows.Media.Imaging.CroppedBitmap]::new($frame, [Windows.Int32Rect]::new($edge, 2*$edge, $edge, $edge))
+    $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
+    $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($crop))
+    $png = [IO.File]::Create((Join-Path $work 'Hero.png'))
+    try { $encoder.Save($png) } finally { $png.Dispose() }
     Push-Location -LiteralPath $work
     try {
         Invoke-SetupCompilation $true
