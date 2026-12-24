@@ -36,15 +36,31 @@ class Stub { static void Main() {} }
     if ($LASTEXITCODE -ne 0) { throw 'Update workflow test failed.' }
     $subscription = (Get-ChildItem -LiteralPath $root -Recurse -Filter 'LaoWuCat.lwsource' | Select-Object -First 1).FullName
     if (!$subscription) { throw 'Subscription not found.' }
+    # A recently exited Windows process can still have its file mapped.
+    # Keep the two executables distinct so a pending close cannot block csc.
+    $exe = Join-Path $root 'ChannelTests.exe'
+    $options[-1] = "/out:$exe"
     & $compiler @options "/resource:$subscription,LaoWuCat.Default.lwsource" @sources
     if ($LASTEXITCODE -ne 0) { throw 'Embedded channel test compilation failed.' }
     & $exe $root 'embedded'
     if ($LASTEXITCODE -ne 0) { throw 'Embedded channel test failed.' }
 }
 finally {
-    $expected = [IO.Path]::GetFullPath($workspace).TrimEnd('\') + '\'
-    $actual = [IO.Path]::GetFullPath($root)
-    if ($actual.StartsWith($expected, [StringComparison]::OrdinalIgnoreCase) -and [IO.Directory]::Exists($actual)) {
-        Remove-Item -LiteralPath $actual -Recurse -Force
+    $expected = (Resolve-Path -LiteralPath $workspace).Path.TrimEnd('\')
+    for ($attempt = 0; $attempt -lt 8 -and [IO.Directory]::Exists($root); $attempt++) {
+        $actual = (Resolve-Path -LiteralPath $root).Path
+        if ([IO.Path]::GetDirectoryName($actual) -ne $expected -or
+            [IO.Path]::GetFileName($actual) -notmatch '^[0-9a-f]{32}$' -or
+            ((Get-Item -LiteralPath $actual).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Unexpected test directory.'
+        }
+        try {
+            Remove-Item -LiteralPath $actual -Recurse -Force -ErrorAction Stop
+            break
+        } catch {
+            if ($attempt -eq 7 -or $_.Exception -isnot [IO.IOException] -and
+                $_.Exception -isnot [UnauthorizedAccessException]) { throw }
+            Start-Sleep -Milliseconds (80 * ($attempt + 1))
+        }
     }
 }
