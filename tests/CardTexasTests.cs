@@ -107,6 +107,16 @@ namespace LaoWuCat
 
         static void TexasAllInTests()
         {
+            TexasBad(() => new CardTexas(100002, new long[]{500000,500000},0,3));
+            TexasBad(() => CardRules.Create(2,100000,new long[]{4000000,long.MaxValue},0,3));
+            var full = new CardTexas(CardRules.TopUnit,Enumerable.Repeat(4000000L,4).ToArray(),0,47);
+            Check(!full.Apply(full.Turn,new CardMove("raise",4000001)) &&
+                !full.Apply(full.Turn,new CardMove("raise",long.MaxValue)), "over-limit raises rejected");
+            TexasPlay(full,"raise",4000000);
+            for(int i=0;i<3;i++) TexasPlay(full,"call");
+            Check(full.Over && full.View(0).Pot==16000000 && full.Delta.Sum()==0 &&
+                full.Delta.Count(x=>x==-4000000)==3 && full.Delta.Max()==12000000 &&
+                full.View(0).Seats.Max(x=>x.Stack)==16000000, "four full entries, one winner");
             var shortRaise = new CardTexas(10, new long[]{200,105,200,200},0,47);
             TexasPlay(shortRaise,"raise",60);
             TexasPlay(shortRaise,"call");

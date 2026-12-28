@@ -11,8 +11,10 @@ namespace LaoWuCat
     {
         static void CardPeerProcess(string[] args)
         {
-            int slot=int.Parse(args[1]),kind=int.Parse(args[2]),unit=5000;
-            var ports=args.Skip(3).Select(Int32.Parse).ToArray();
+            bool highest=args.Last()=="--max";
+            int slot=int.Parse(args[1]),kind=int.Parse(args[2]),unit=highest?CardRules.TopUnit:5000;
+            int fee=CardRules.Fee(unit);
+            var ports=args.Take(args.Length-(highest?1:0)).Skip(3).Select(Int32.Parse).ToArray();
             int seats=CardRules.Max(kind);
             Check(ports.Length==seats&&slot>=0&&slot<seats,"loopback args");
             var dir=Path.GetFullPath("work/test-card-peer-"+Guid.NewGuid().ToString("N"));
@@ -20,7 +22,7 @@ namespace LaoWuCat
             var h=ArenaSeat(dir,slot!=0);var p=h.Panel;
             var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(420)};
             try{
-                h.S.Total=2010000+slot;h.S.Nickname="牌友"+(slot+1);
+                h.S.Total=(highest?13000000:2010000)+slot;h.S.Nickname="牌友"+(slot+1);
                 h.S.LanEnabled=true;h.S.RankPopups=false;
                 p.TestLocalPort=ports[slot];p.TestRemotePort=slot==0?ports[1]:ports[0];
                 p.TestCardPorts=slot==0?ports.Skip(1).ToArray():new[]{ports[0]};
@@ -31,7 +33,7 @@ namespace LaoWuCat
                     AwaitDuel(()=>lan.Peers.Count(x=>lan.CanCards(x.Id))==seats-1,"discover table members",22000);
                     p.OpenCards();var w=p.TestCardWindow;
                     Click(w,CardRules.Names[kind]);if(kind==1)Click(w,"4 人");
-                    Click(w,"5,000 币");Click(w,"创建好友桌");
+                    Click(w,highest?"100,000 币":"5,000 币");Click(w,"创建好友桌");
                     for(int i=1;i<seats;i++){
                         var friend=lan.Peers.First(x=>x.Name=="牌友"+(i+1));
                         lan.InviteCards(friend.Id,kind,unit);
@@ -69,8 +71,8 @@ namespace LaoWuCat
                     Check(t.View!=null&&t.View.Over&&!t.Disposed,"result published");
                     long raw=t.View.Seats[slot].Delta;
                     var stored=h.Data.Load();
-                    Check(stored.CardCoins==before+raw-2500&&stored.CardRounds==round&&stored.CardFees==2500*round,"net persisted");
-                    Console.WriteLine("ROUND "+round+" SLOT "+slot+" RAW "+raw+" FEE 2500 BAL "+stored.CardCoins+" ID "+stored.LastCardRound);
+                    Check(stored.CardCoins==before+raw-fee&&stored.CardRounds==round&&stored.CardFees==fee*round,"net persisted");
+                    Console.WriteLine("ROUND "+round+" SLOT "+slot+" RAW "+raw+" FEE "+fee+" BAL "+stored.CardCoins+" ID "+stored.LastCardRound);
                     if(slot==0)p.CardTestView("process-end-"+kind);
                 }
                 if(slot!=0){

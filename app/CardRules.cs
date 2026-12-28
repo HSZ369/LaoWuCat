@@ -6,13 +6,13 @@ namespace LaoWuCat
     internal static class CardRules
     {
         internal static readonly string[] Names={"斗地主","21 点","德州扑克","斗牛"};
-        internal const int TopUnit=5000,MaxStake=40*TopUnit;
-        internal static readonly int[] Units={0,10,50,100,500,1000,2000,TopUnit};
+        internal const int MaxRecommendedUnit=5000,TopUnit=100000,MaxStake=40*TopUnit;
+        internal static readonly int[] Units={0,10,50,100,500,1000,2000,MaxRecommendedUnit,10000,20000,50000,TopUnit};
         internal static int Fee(int unit){return unit/2;}
         internal static int Recommend(int kind,int size,long coins)
         {
             int best=0;
-            foreach(int u in Units)if(u>0&&coins>=Need(kind,u,size)&&
+            foreach(int u in Units)if(u>0&&u<=MaxRecommendedUnit&&coins>=Need(kind,u,size)&&
                 (best==0||coins>=3L*(Limit(kind,u,size)+Fee(u))))best=u;
             return best;
         }
@@ -31,7 +31,8 @@ namespace LaoWuCat
             return unit==0?limit:coins<Need(kind,unit,size)?0:Math.Min(coins-Fee(unit),limit);
         }
         internal static bool Fits(int kind,int unit,int size,long amount)
-        {return amount>0&&Bring(kind,unit,size,amount+Fee(unit))==amount;}
+        {return amount>0&&amount<=MaxStake&&Valid(kind,unit)&&size>=Min(kind)&&size<=Max(kind)&&
+                Bring(kind,unit,size,amount+Fee(unit))==amount;}
         internal static CardGame Create(int kind,int unit,long[] risk,int button,int seed=Int32.MinValue)
         {
             if(!Valid(kind,unit)||risk==null||risk.Length<Min(kind)||risk.Length>Max(kind)||

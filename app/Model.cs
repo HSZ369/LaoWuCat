@@ -37,12 +37,32 @@ namespace LaoWuCat
         public double? Left,Top,PanelX,PanelY;
         public bool Muted,Stay,Paused,ShowCounter=true,OnTop=true,Hidden,Mini;
         public long Total,Today;
-        // No second mint on load. The lifetime key count is the only source
-        // of typing credit. Only the net result of a completed table is saved.
+        // CardAdjustment classifies historical adjustments already included
+        // in CardNet. The upgrade gift is a separate, fixed credit.
         public long CardNet,CardFees;
+        public long CardAdjustment;
+        public const long CardGift842Amount=5000000;
+        public const int CardCoinsPerKey=20;
+        // Historical keys are already worth one coin. Accrue the extra
+        // nineteen only for new presses, without touching the total counter.
+        public long CardTypingBonus;
+        internal long CardKeyIncome {get{return Total+CardTypingBonus;}}
+        public bool CardGift842,CardGift842Seen;
+        bool? cardGift842Processed;
+        // A new state serializes as ineligible, even if saved before startup
+        // completes. Only a successful profile load can recognize an old save.
+        public bool CardGift842Processed {
+            get{return cardGift842Processed??true;}
+            set{cardGift842Processed=value;}
+        }
+        internal void RestoreCardGift842Status()
+        {
+            CardGift842Processed=CardGift842||cardGift842Processed==true;
+        }
+        internal long CardGift842Value {get{return CardGift842?CardGift842Amount:0;}}
         public int CardRounds,CardWins;
         public string LastCardRound="";
-        [ScriptIgnore] public long CardCoins {get{return Math.Max(0,Total+CardNet);}}
+        [ScriptIgnore] public long CardCoins {get{return Math.Max(0,CardKeyIncome+CardNet+CardGift842Value);}}
         internal bool RecordCards(string id,long change,long risk,int fee=0)
         {
             Guid g;
@@ -150,6 +170,7 @@ namespace LaoWuCat
             RollDay(now);
             if(Total>=MaxTotal)return null;
             Today++;Total++; Days[Day]=Today;
+            CardTypingBonus+=CardCoinsPerKey-1;
             Item item;
             if(!Catalog.At.TryGetValue(Total,out item))return null;
             if(item.Number<4&&(Gifts&(1<<item.Number))!=0)return null;
@@ -165,7 +186,9 @@ namespace LaoWuCat
             RpsWins=Math.Max(0,RpsWins);RpsLosses=Math.Max(0,RpsLosses);RpsDraws=Math.Max(0,RpsDraws);
             Size=Math.Max(72,Math.Min(480,Size));Love=Math.Max(0,Math.Min(100,Love));Gifts &=15;Gift=Math.Max(0,Math.Min(35,Gift));
             Total=Math.Max(0,Math.Min(MaxTotal,Total));
-            CardNet=Math.Max(-Total,Math.Min(MaxTotal,CardNet));
+            CardTypingBonus=Math.Max(0,Math.Min((CardCoinsPerKey-1)*Total,CardTypingBonus));
+            CardNet=Math.Max(-CardKeyIncome-CardGift842Value,Math.Min(MaxTotal,CardNet));
+            CardAdjustment=Math.Max(-MaxTotal,Math.Min(MaxTotal,CardAdjustment));
             CardFees=Math.Max(0,Math.Min(10*MaxTotal,CardFees));
             CardRounds=Math.Max(0,CardRounds);CardWins=Math.Max(0,Math.Min(CardRounds,CardWins));
             if(LastCardRound==null||LastCardRound.Length!=32)LastCardRound="";
@@ -330,6 +353,7 @@ namespace LaoWuCat
     {
         readonly string dir,file;
         bool loadedBackup;
+        PetState gift842Candidate;
         public bool Failed;
         public string DirectoryPath {get{return dir;}}
         public Profile(string root)
@@ -339,12 +363,15 @@ namespace LaoWuCat
         public PetState Load()
         {
             loadedBackup=false;
+            gift842Candidate=null;
             foreach(string candidate in new[]{file,file+".bak"}){
                 try{
                     if(!File.Exists(candidate))continue;
                     var data=new JavaScriptSerializer().Deserialize<PetState>(File.ReadAllText(candidate,Encoding.UTF8));
                     data.Validate();
                     data.PreserveOldTickets();
+                    data.RestoreCardGift842Status();
+                    if(!data.CardGift842Processed)gift842Candidate=data;
                     loadedBackup=candidate!=file;
                     return data;
                 }catch(Exception){}
@@ -359,6 +386,23 @@ namespace LaoWuCat
                 }
             }catch(IOException){}catch(UnauthorizedAccessException){}
             s.Validate();return s;
+        }
+        internal bool ApplyCardGift842(PetState state)
+        {
+            if(state==null||state!=gift842Candidate||state.CardGift842Processed||state.CardGift842)return false;
+            bool seen=state.CardGift842Seen;
+            state.CardGift842=state.CardGift842Processed=true;
+            state.CardGift842Seen=false;
+            if(!Save(state)){
+                state.CardGift842=state.CardGift842Processed=false;
+                state.CardGift842Seen=seen;
+                return false;
+            }
+            gift842Candidate=null;
+            // The first atomic replacement is the commit. Rotate its receipt
+            // into the recovery copy too. A failed mirror cannot undo the commit.
+            Save(state);
+            return true;
         }
         public bool Save(PetState s)
         {

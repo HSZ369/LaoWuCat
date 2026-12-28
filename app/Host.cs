@@ -97,18 +97,23 @@ namespace LaoWuCat
             // profile preferences, panel visibility and pet animation state.
             try{Counter.Start();}
             catch(Exception){CounterUnavailable=true;Counter.Dispose();}
+            Data.ApplyCardGift842(S);
             Panel.QueueCompensation(Compensation832.Apply(Data,S));
             RefreshTray();
-            if(!S.Hidden)Pet.Show();
-            Panel.StartSocial();
-            if(!startup) ShowPanel();
+            if(!Panel.SyncRequired(!startup)){
+                if(!S.Hidden)Pet.Show();
+                Panel.StartSocial();
+                if(!startup) ShowPanel();
+            }
             long shown=S.Today;
             pulse.Interval=TimeSpan.FromMilliseconds(1000);
             pulse.Tick+=delegate{
                 ticks++;
                 if(S.RollDay(DateTime.Today)){dirty=true;Pet.RefreshPet();Panel.FromPet();}
-                Panel.SocialPulse(DateTime.Now);
-                Panel.ShowCompensation();
+                if(!Panel.RequiredLocked){
+                    Panel.SocialPulse(DateTime.Now);
+                    Panel.ShowCompensation();
+                }
                 Panel.RemindUpdate(DateTime.UtcNow);
                 if(ticks%5==0&&dirty) Save();
                 if(shown!=S.Today){shown=S.Today;RefreshTray();}
@@ -134,7 +139,7 @@ namespace LaoWuCat
             var menu=new PetMenu(S,TrayCommand);
             var popup=menu.Menu;
             tray.MouseClick+=delegate(object o,Forms.MouseEventArgs e){
-                if(e.Button==Forms.MouseButtons.Left)ShowPanel();
+                if(Panel.RequiredLocked||e.Button==Forms.MouseButtons.Left)ShowPanel();
                 else if(e.Button==Forms.MouseButtons.Right){
                     popup.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;
                     menu.Tray(new PetDesktop().Current());
@@ -148,6 +153,7 @@ namespace LaoWuCat
         [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr hwnd);
         internal void TrayCommand(string action)
         {
+            if(Panel.RequiredLocked){if(action=="quit")Panel.QuitRequired();else ShowPanel();return;}
             switch(action){
                 case "panel":ShowPanel();break;
                 case "skins":Open(1,0);break;
@@ -203,7 +209,7 @@ namespace LaoWuCat
             var gift=S.Press(DateTime.Today);
             dirty=true;
             bool ticket=S.Total%PetState.TicketCost==0;
-            if(!S.Hidden&&!Panel.OnBattlefield){
+            if(!S.Hidden&&!Panel.RequiredLocked&&!Panel.OnBattlefield){
                 Pet.Hit();
                 if(S.UnlockAlert&&(ticket||gift!=null))
                     Pet.Say(gift!=null?"收到「"+gift.Name+"」"+(ticket?"  抽奖券 +1":""):"抽奖券 +1  ·  共 "+S.Tickets+" 张");
@@ -213,12 +219,13 @@ namespace LaoWuCat
         }
         void OpenSkinGallery()
         {
-            if(closed)return;
+            if(closed||Panel.RequiredLocked)return;
             Open(1,0);Panel.OpenSkinGallery(Catalog.Find(S.Skin));
         }
         public void Open(int page,int sub)
         {
             if(closed)return;
+            if(Panel.RequiredLocked){ShowPanel();return;}
             S.Mini=false;Panel.Navigate(page,sub);ShowPanel();
         }
         public void ShowPanel(){if(closed)return;Panel.Reveal();}

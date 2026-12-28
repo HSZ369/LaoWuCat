@@ -130,6 +130,7 @@ namespace LaoWuCat
         }
         bool CanOpenRoom()
         {
+            if(GamesBlocked)return false;
             if(CardSeated){OpenCards();CardToast("请先离开牌桌");return false;}
             if(HasInvitation){Toast("请先处理当前的对战邀请。");return false;}
             if(string.IsNullOrEmpty(s.Nickname)){EditNickname();return false;}
@@ -210,6 +211,7 @@ namespace LaoWuCat
         }
         internal void StartPractice()
         {
+            if(GamesBlocked)return;
             if(CardSeated){OpenCards();CardToast("请先离开牌桌");return;}
             if(host.Closed)return;
             if(HasInvitation){host.Open(5,0);Toast("请先处理当前的对战邀请。");return;}
@@ -233,6 +235,8 @@ namespace LaoWuCat
 #endif
             d.Changed+=delegate{
                 if(room!=d||host.Closed)return;
+                // A previously sent rematch request can be accepted remotely.
+                if(GamesBlocked&&d.Phase==DuelPhase.Connecting){CloseArena();return;}
                 if(d.Phase==DuelPhase.Fighting){
                     if(battlefield==null){
                         var stage=new DesktopFight(d,host.Pet,this,s.Size);
@@ -252,7 +256,7 @@ namespace LaoWuCat
             d.Countdown+=TickRoom;
             d.Completed+=delegate(bool won){
                 if(room!=d||host.Closed||d.IsPractice)return;
-                s.RecordDuel(won);host.Save();
+                s.RecordDuel(won);host.Save();resultDelivery.Restart();
                 if(d.DirectInvite&&!returnAfterFight&&!ViewingArena)
                     popups.Message(won?"你的猫赢了！战绩已保存。":"对局结束，惜败一局。战绩已保存。");
             };

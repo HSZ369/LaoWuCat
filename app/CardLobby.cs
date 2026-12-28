@@ -18,7 +18,7 @@ namespace LaoWuCat
             L(c,"我的游戏币",18,12,12,Sea,true);
             CardCoin(c,17,36,30);
             cardFunds=Num(c,"",54,30,27,Gold);SetCount(cardFunds,s.CardCoins,155,27);
-            L(c,"每敲 1 次键赚 1 币",18,75,12,White,true);
+            L(c,"每敲 1 次赚 20 币",18,75,12,White,true);
             B(c,152,70,68,28,"明细  ›",()=>CardShow("wallet"),"#3432D2A3",White,11,11);
             L(c,"选择玩法",1,123,16,Ink,true);
             L(c,"人不够时由 AI 补位",215,126,12,Sub,false,183).TextAlignment=TextAlignment.Right;
@@ -42,30 +42,30 @@ namespace LaoWuCat
         void CardSetup(Canvas c)
         {
             int k=cardChoice;
-            CardBanner(c,k,96);
-            L(c,CardRules.Names[k],17,14,21,White,true);
-            L(c,CardTag[k]+"   /   "+CardAbout[k],18,49,12,Sea,true);
-            B(c,16,66,78,24,"玩法说明",()=>CardShow("rules"),"#27FFFFFF",White,8,11);
-            L(c,"整桌人数",1,104,14,Ink,true);
-            if(k==0)L(c,"一名地主和两名农民",123,106,12,Sub,false,275).TextAlignment=TextAlignment.Right;
-            else L(c,"包含自己、好友和 AI",165,106,12,Sub,false,233).TextAlignment=TextAlignment.Right;
+            CardBanner(c,k,86);
+            L(c,CardRules.Names[k],17,10,21,White,true);
+            L(c,CardTag[k]+"   /   "+CardAbout[k],18,38,12,Sea,true);
+            B(c,16,56,78,24,"玩法说明",()=>CardShow("rules"),"#27FFFFFF",White,8,11);
+            L(c,"整桌人数",1,94,14,Ink,true);
+            if(k==0)L(c,"一名地主和两名农民",123,96,12,Sub,false,275).TextAlignment=TextAlignment.Right;
+            else L(c,"包含自己、好友和 AI",165,96,12,Sub,false,233).TextAlignment=TextAlignment.Right;
             if(k==0){
-                Box(c,0,129,400,37,Sea,12);L(c,"3 人桌",0,138,13,Ink,true,400,true);
-            }else Segments(c,new[]{"2 人","3 人","4 人"},cardSize-2,i=>{cardSize=i+2;CardBuild();},127,400);
-            L(c,"选择底注",1,178,14,Ink,true);
+                Box(c,0,118,400,36,Sea,12);L(c,"3 人桌",0,127,13,Ink,true,400,true);
+            }else Segments(c,new[]{"2 人","3 人","4 人"},cardSize-2,i=>{cardSize=i+2;CardBuild();},116,400);
+            L(c,"选择底注",1,162,14,Ink,true);
             int recommended=CardRules.Recommend(k,cardSize,s.CardCoins);
-            L(c,recommended==0?"当前推荐友谊局":"按余额推荐 "+F(recommended)+" 币",133,180,12,Green,true,264).TextAlignment=TextAlignment.Right;
+            L(c,recommended==0?"当前推荐友谊局":"按余额推荐 "+F(recommended)+" 币",133,164,12,Green,true,264).TextAlignment=TextAlignment.Right;
             for(int j=0;j<CardRules.Units.Length;j++){
                 int value=CardRules.Units[j];bool on=value==cardUnit;
-                B(c,(j%4)*101.5,203+j/4*36,95.5,31,value==0?"友谊局":F(value)+" 币",()=>{cardUnit=value;CardBuild();},
-                    on?Ink:White,on?White:Ink,11,12).ToolTip=value==0?"不扣币、不记战绩":"每人另付 "+F(CardRules.Fee(value))+" 币 · 至少需 "+F(CardRules.Need(k,value,cardSize))+" 币";
+                B(c,(j%4)*101.5,187+j/4*35,95.5,30,value==0?"友谊局":F(value)+" 币",()=>{cardUnit=value;CardBuild();},
+                    on?Ink:value>CardRules.MaxRecommendedUnit?"#FCE8C6":White,on?White:value>CardRules.MaxRecommendedUnit?"#8D4F19":Ink,10,12).ToolTip=value==0?"不扣币、不记战绩":"每人另付 "+F(CardRules.Fee(value))+" 币 · 至少需 "+F(CardRules.Need(k,value,cardSize))+" 币";
             }
-            Box(c,0,277,400,78,cardUnit==0?"#E4F3E9":"#FFF0D6",15);
-            cardInfo=L(c,"",14,288,14,Ink,true,373);
+            Box(c,0,295,400,65,cardUnit==0?"#E4F3E9":"#FFF0D6",15);
+            cardInfo=L(c,"",12,304,13.4,Ink,true,376);
             L(c,cardUnit==0?"以 2 分为底注，输赢不影响游戏币和战绩。":
-                "最低余额 "+F(CardRules.Need(k,cardUnit,cardSize))+" 币 · 平局也收费，未结算的局免收。",14,320,12,Sub,false,378);
+                "至少需 "+F(CardRules.Need(k,cardUnit,cardSize))+" 币 · 平局也收费，未结算免收。",12,331,12,Sub,false,376);
             RefreshCardLimit();
-            L(c,"每人每次行动有 30 秒，超时由 AI 接手这一步",1,366,12,Sub,false,398,true);
+            L(c,cardUnit>CardRules.MaxRecommendedUnit?"大额桌须双方升级至 8.4.2 · 每次行动限时 30 秒":"每次行动限时 30 秒，超时由 AI 接手这一步",1,368,12,cardUnit>CardRules.MaxRecommendedUnit?"#8A4917":Sub,true,398,true);
             bool able=CardRules.Bring(k,cardUnit,cardSize,s.CardCoins)!=0;
             B(c,0,394,178,44,"和 AI 玩",()=>CardStart(true),Mint,Ink,14,14).IsEnabled=able;
             B(c,188,394,212,44,"创建好友桌",delegate{
@@ -79,8 +79,8 @@ namespace LaoWuCat
             int need=CardRules.Need(cardChoice,cardUnit,cardSize);
             long stake=CardSeated?table.Stake:CardRules.Bring(cardChoice,cardUnit,cardSize,s.CardCoins);
             int fee=CardRules.Fee(cardUnit);
-            cardInfo.Text=cardUnit==0?"友谊局 · 不计币":stake==0?"还差 "+F(need-s.CardCoins)+" 币，可改选友谊局":
-                "入场费 "+F(fee)+" 币  ·  含费最多损失 "+F(stake+fee)+" 币";
+            cardInfo.Text=cardUnit==0?"友谊局 · 不计币":stake==0?"还差 "+F(need-s.CardCoins)+" 币 · 入场费 "+F(fee)+" 币":
+                "入场费 "+F(fee)+" 币 · 含费上限 "+F(stake+fee)+" 币";
             cardInfo.Foreground=Art.B(stake==0?Alert:Ink);
         }
         static string SeatName(CardPerson p){return (p.AI?"AI · ":"")+p.Name;}
@@ -134,7 +134,7 @@ namespace LaoWuCat
             var t=table;
             B(c,x,y,w,h,t.Pending?"同步中…":t.Ready?"取消准备":again?"准备下一局":"我准备好了",
                 ()=>{if(!t.ToggleReady())CardToast("无法准备，请确认连接和余额");},
-                t.Ready?Mint:Ink,t.Ready?Ink:White,13,13).IsEnabled=t.Connected&&!t.Pending&&(t.Ready||t.Stake>0);
+                t.Ready?Mint:Ink,t.Ready?Ink:White,13,13).IsEnabled=!t.LockedForUpdate&&t.Connected&&!t.Pending&&(t.Ready||t.Stake>0);
         }
         void CardInvitePage(){CardShow(presence==null?"name":"invite");}
         string CardFriendKey()
@@ -210,7 +210,7 @@ namespace LaoWuCat
             var c=A(win,C(368,432),32,36);Box(c,0,0,368,432,Paper,19);
             string title=sheet=="wallet"?"游戏币明细":sheet=="rules"?"玩法说明 · "+CardRules.Names[cardChoice]:
                 sheet=="name"?"局域网上线":sheet=="invite"?"邀请好友":sheet=="peers"?"在线好友":sheet=="leave"?"离开牌桌":
-                sheet=="record"?"本局记录":sheet=="raise"?"调整下注":"牌局详情";
+                sheet=="peer"?"查看玩家手牌":sheet=="record"?"本局记录":sheet=="raise"?"调整下注":"牌局详情";
             L(c,title,18,14,17,Ink,true,297);
             IconButton(c,321,9,34,"close","返回牌桌",()=>CardShow(""),Soft);
             if(sheet=="name"){CardNameSheet(c);return;}
@@ -231,17 +231,22 @@ namespace LaoWuCat
                 Box(c,17,58,334,92,Ink,15);
                 L(c,CardsPlaying&&table.Fee>0?"可用余额 · 本局预留入场费 "+F(table.Fee)+" 币":"当前可用",34,72,12,Sea,true);CardCoin(c,32,101,28);
                 Num(c,F(VisibleCoins),69,91,VisibleCoins>999999999?21:27,Gold);
-                string[] fields={"累计敲键收入","牌局输赢","已付入场费","计币局战绩"};
-                string[] vals={"+"+F(s.Total),CardRules.Signed(s.CardNet+s.CardFees),CardRules.Signed(-s.CardFees),F(s.CardRounds)+" 局  /  "+F(s.CardWins)+" 胜"};
-                for(int i=0;i<4;i++){
-                    L(c,fields[i],21,159+29*i,13,Sub);
-                    L(c,vals[i],125,158+29*i,14,Ink,true,220).TextAlignment=TextAlignment.Right;
+                string[] fields={"敲键收入","8.4.2 更新奖励","其他余额调整","牌局输赢","已付入场费","计币局战绩"};
+                string[] vals={"+"+F(s.CardKeyIncome),s.CardGift842?"+"+F(PetState.CardGift842Amount):"—",CardRules.Signed(s.CardAdjustment),
+                    CardRules.Signed(s.CardNet+s.CardFees-s.CardAdjustment),CardRules.Signed(-s.CardFees),F(s.CardRounds)+" 局  /  "+F(s.CardWins)+" 胜"};
+                int row=0;
+                for(int i=0;i<fields.Length;i++){
+                    if(i==2&&s.CardAdjustment==0||i==1&&!s.CardGift842)continue;
+                    L(c,fields[i],21,157+23*row,12.4,Sub);
+                    L(c,vals[i],138,156+23*row,13,i==1&&s.CardGift842?Green:Ink,true,207).TextAlignment=TextAlignment.Right;
+                    row++;
                 }
-                Paragraph(c,"敲 1 次赚 1 币，含历史累计。每人另付半个底注，平局也收，友谊局和作废局免费。只在结算时扣费。游戏币不可充值、转让或提现，不影响榜单和抽奖券。",21,283,325,12.5);
+                Paragraph(c,"新版每敲 1 次赚 20 币。入场费为半个底注，平局也收，友谊局和作废局免费。棋牌币不可充值、转让或提现，不计入榜单和抽奖。",21,299,325,11.8);
             }else if(sheet=="rules"){
                 Paragraph(c,CardRules.Explain(cardChoice),19,57,329,13,Ink);
                 Paragraph(c,"每次行动限时 30 秒。超时由 AI 代行一步，断线前未结算的牌局作废。",19,323,329,12,Green);
-            }else if(sheet=="record"){CardRecord(c);return;}
+            }else if(sheet=="peer"){CardPeerDetails(c);return;}
+            else if(sheet=="record"){CardRecord(c);return;}
             else if(sheet=="raise"){CardRaise(c);return;}
             B(c,16,374,336,41,"知道了",()=>CardShow(""));
         }

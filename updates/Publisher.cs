@@ -15,6 +15,8 @@ namespace LaoWuCat
         public string OutputDirectory { get; set; }
         public string Url { get; set; }
         public string InstallerPath { get; set; }
+        // Omission preserves this version's policy; a new version is optional by default.
+        public bool? Required { get; set; }
         public string Notes { get; set; }
         public string NoticeTitle { get; set; }
         public string NoticeBody { get; set; }
@@ -162,7 +164,9 @@ namespace LaoWuCat
                         }
                     }
                 }
-                feed.Notes = Clean(input.Notes ?? (previous != null && previous.Version == feed.Version ? previous.Notes : null));
+                bool sameVersion = previous != null && previous.Version == feed.Version;
+                feed.Required = input.Required ?? (sameVersion && previous.Required);
+                feed.Notes = Clean(input.Notes ?? (sameVersion ? previous.Notes : null));
                 if (String.IsNullOrEmpty(feed.Version) && !String.IsNullOrEmpty(feed.Notes))
                     throw new InvalidOperationException("填写了版本说明，请先选择安装包。只发公告时请清空版本说明。");
                 if (previous != null) Protocol.RejectRollback(previous, feed);

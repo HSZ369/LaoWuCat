@@ -13,6 +13,7 @@ namespace LaoWuCat
             test(CardBlackjack.Points(new[]{48,49,36})==12,"AA10");
             test(CardBlackjack.Points(new[]{50,20})==18&&CardBlackjack.Soft(new[]{50,20}),"A7");
             test(CardBlackjack.Pay(21,21,true,false,10)==15,"天生 3:2");
+            test(CardBlackjack.Pay(21,20,true,false,10L*CardRules.TopUnit)==1500000,"十万底注天生 3:2");
             test(CardBlackjack.Pay(21,21,false,true,10)==-10,"庄家天生");
             test(CardBlackjack.Pay(21,21,true,true,10)==0,"两方天生和局");
             test(CardBlackjack.Pay(26,24,false,false,10)==-10,"先爆先输");
@@ -26,7 +27,7 @@ namespace LaoWuCat
             test(CardBull.Evaluate(new[]{0,4,12,36,43})>CardBull.Evaluate(new[]{0,4,12,36,42}),"花色顺序");
             int natural=0,split=0,doubled=0,multi=0,huge=0;
             for(int seed=0;seed<6000;seed++){
-                int kind=seed%2==0?1:3,size=seed%3+2,unit=CardRules.Units[(seed/2)%CardRules.Units.Length];
+                int kind=seed%2==0?1:3,size=(seed/2/CardRules.Units.Length)%3+2,unit=CardRules.Units[(seed/2)%CardRules.Units.Length];
                 long limit=CardRules.Limit(kind,unit,size);
                 var budget=Enumerable.Range(0,size).Select(i=>kind==1&&unit>0&&seed%7==0&&i==1?unit:limit).ToArray();
                 CardGame g=CardRules.Create(kind,unit,budget,(seed/5)%size,seed);

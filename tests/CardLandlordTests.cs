@@ -107,8 +107,8 @@ namespace LaoWuCat
                     again.Hands.All(x=>x.Count==17)&&again.Hands.SelectMany(x=>x).Distinct().Count()==51,"重发新牌");
             }
             LandCheck(again.Landlord==0&&again.Turn==0&&again.Multiplier==1,"三轮全不叫兜底");
-            var max=LandTable(17,1,10000);LandMove(max,"bid3");
-            LandCheck(max.Landlord==1&&max.Bets[1]==60000&&max.Turn==1,"三分直接定地主");
+            var max=LandTable(17,1,CardRules.TopUnit);LandMove(max,"bid3");
+            LandCheck(max.Landlord==1&&max.Bets[1]==600000&&max.Turn==1,"十万底注三分直接定地主");
         }
         static void LandRounds()
         {
@@ -233,7 +233,7 @@ namespace LaoWuCat
         static void LandAuto()
         {
             for(int seed=0;seed<160;seed++){
-                int unit=seed%2==0?1:10000;
+                int unit=seed%2==0?1:CardRules.TopUnit;
                 var g=LandTable(seed,seed%3,unit);
                 int n=0;var spent=new HashSet<int>();
                 while(!g.Over&&++n<180){

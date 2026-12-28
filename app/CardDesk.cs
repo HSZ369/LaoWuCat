@@ -20,7 +20,7 @@ namespace LaoWuCat
         CardRoom table;
         int cardChoice=-1,cardUnit=10,cardSize=3;
         string cardSheet="",cardPeers="";
-        bool cardSmall,cardDrawing,cardBackHome;
+        bool cardSmall,cardDrawing,cardBackHome,wasPlayingCards;
         readonly DispatcherTimer cardPulse=new DispatcherTimer(DispatcherPriority.Background);
         readonly HashSet<int> cardSelected=new HashSet<int>();
         TextBlock cardFunds,cardClock,cardLine,cardHelp,cardInfo;
@@ -32,7 +32,7 @@ namespace LaoWuCat
         long VisibleCoins{get{return s.CardCoins-(CardsPlaying?table.Fee:0);}}
         internal void OpenCards()
         {
-            if(host.Closed)return;
+            if(host.Closed||GamesBlocked&&!CardsPlaying)return;
             if(!CardSeated&&(Updating||choosingUpdate||ArenaLive)){
                 if(ArenaLive)host.Open(5,0);
                 SocialNote(ArenaLive?"先离开对战房间再入座":"更新结束后再来玩吧");return;
@@ -118,7 +118,7 @@ namespace LaoWuCat
         void LeaveCards()
         {
             if(presence!=null&&presence.CardInvitation&&presence.Outgoing!=null)presence.Cancel();
-            var old=table;table=null;
+            var old=table;table=null;wasPlayingCards=false;
             if(old!=null){old.Changed-=CardChanged;old.Dispose();}
             cardSheet="";cardSelected.Clear();cardFaces.Clear();priorCardFrame="";RefreshPresence();
         }
@@ -137,9 +137,9 @@ namespace LaoWuCat
         }
         bool OpenTable(bool hosting)
         {
-            if(ArenaLive||Updating||choosingUpdate||host.Closed||CardSeated||hosting&&HasInvitation)return false;
+            if(GamesBlocked||ArenaLive||Updating||choosingUpdate||host.Closed||CardSeated||hosting&&HasInvitation)return false;
             HoldChat();PostponeDuringPlay();
-            table=new CardRoom(s,host.Save,hosting,cardChoice,cardUnit,cardSize);
+            table=new CardRoom(s,host.Save,hosting,cardChoice,cardUnit,cardSize){BlockNewRounds=()=>GamesBlocked};
             table.Changed+=CardChanged;
             cardSheet="";cardSelected.Clear();RefreshPresence();return true;
         }
@@ -151,7 +151,7 @@ namespace LaoWuCat
         }
         void MeetCards(LanLink link,bool hosting,LanPlayer peer,int kind,int unit)
         {
-            if(host.Closed||presence==null||!CardRules.Valid(kind,unit)){link.Dispose();return;}
+            if(GamesBlocked||host.Closed||presence==null||!CardRules.Valid(kind,unit)){link.Dispose();return;}
             if(hosting){
                 if(!CardSeated||table.Kind!=kind||table.Unit!=unit||!table.CanInvite||table.Has(peer.Id)){
                     link.Dispose();return;
@@ -172,9 +172,12 @@ namespace LaoWuCat
                 string reason=table.Status;LeaveCards();cardChoice=-1;CardBuild();
                 if(cardWindow!=null&&cardWindow.IsVisible)CardToast(reason);return;
             }
+            if(wasPlayingCards&&table.View!=null&&table.View.Over&&table.Humans>1)resultDelivery.Restart();
+            wasPlayingCards=table.Playing;
             cardSize=table.Size;
             if(table.View!=null&&(cardSheet=="invite"||table.View.Over&&cardSheet=="raise"))cardSheet="";
             if(table.Playing&&table.View.Turn!=table.Me&&cardSheet=="raise")cardSheet="";
+            if(cardSheet=="peer"&&(table.View==null||table.View.Over||table.View.Turn==table.Me||cardPeer<0||cardPeer>=table.Size))cardSheet="";
             if(table.View==null||table.View.Over)cardSelected.Clear();
             CardBuild();
         }

@@ -99,6 +99,7 @@ namespace LaoWuCat
             old.Close();
             if(reply!=null&&result.HasValue)reply(result.Value);
         }
+        internal void HideAll(){Close(null);}
         internal void HideInvite(){if(HasInvite)Close(null);}
         internal void HideRank(){if(HasRank)Close(null);}
         public void Dispose(){disposed=true;Close(null);}
@@ -227,12 +228,12 @@ namespace LaoWuCat
             Portrait(c,player,29,57,66,"#FFEAB8");
             FitLine(c,new TextBlock{Text=NameOf(player),FontFamily=card.FontFamily,Foreground=Art.B(White),
                 FontSize=18,FontWeight=FontWeights.Bold},115,75,162,30,false);
-            Text(c,cards?(cardUnit==0?"友谊局":"底注 "+cardUnit):rps?"先得 3 分":"战力 "+player.Power.ToString(CultureInfo.InvariantCulture),135,94,74,13,"#FFEDAE",true);
+            Text(c,cards?(cardUnit==0?"友谊局":"底注 "+(cardUnit>=10000?cardUnit/10000+"万":cardUnit.ToString(CultureInfo.InvariantCulture))):rps?"先得 3 分":"战力 "+player.Power.ToString(CultureInfo.InvariantCulture),135,94,74,13,"#FFEDAE",true);
             if(!string.IsNullOrEmpty(player.Id)){
                 Box(c,208,98,1,12,0,"#55FFFFFF");
                 Text(c,ShortId(player),221,94,90,13,"#C7F3D8",true);
             }
-            Text(c,cards?(cardUnit==0?"友谊局不扣游戏币，入座后点准备开玩。":"每人入场费 "+CardRules.Fee(cardUnit)+" 币，入座后确认准备。"):rps?"每轮 5 秒，来不及选会由 AI 代出。":"同意后，两只猫会在桌面自动开打。",18,143,304,13,Sub);
+            Text(c,cards?(cardUnit==0?"友谊局不扣游戏币，入座后点准备开玩。":"入场费 "+CardRules.Fee(cardUnit).ToString("N0",CultureInfo.InvariantCulture)+" 币，入座后确认准备。"):rps?"每轮 5 秒，来不及选会由 AI 代出。":"同意后，两只猫会在桌面自动开打。",18,143,304,13,Sub);
             ButtonAt(c,16,172,104,36,"拒绝",()=>Close(false),"#EDF2EE",Ink);
             ButtonAt(c,130,172,194,36,"同意",()=>Close(true));
             Present(card,0,reply);

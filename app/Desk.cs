@@ -37,10 +37,15 @@ namespace LaoWuCat
             messageTimer.Tick+=delegate{messageTimer.Stop();if(message!=null)Frame.Children.Remove(message);message=null;};
             pawTimer.Interval=TimeSpan.FromMilliseconds(170);
             pawTimer.Tick+=delegate{pawTimer.Stop();if(homeCat!=null)homeCat.Dress(s,5);};
-            Closing+=delegate(object o,System.ComponentModel.CancelEventArgs e){if(!host.Closed){e.Cancel=true;Conceal();}};
-            PreviewKeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Escape){if(modal)Dismiss();else Conceal();e.Handled=true;}};
+            Closing+=delegate(object o,System.ComponentModel.CancelEventArgs e){
+                if(host.Closed)return;
+                e.Cancel=true;
+                if(RequiredLocked)Dispatcher.BeginInvoke(new Action(QuitRequired));
+                else Conceal();
+            };
+            PreviewKeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Escape){if(!RequiredLocked){if(modal)Dismiss();else Conceal();}e.Handled=true;}};
             IsVisibleChanged+=delegate{if(!IsVisible){pawTimer.Stop();if(homeCat!=null)homeCat.Dress(s);}};
-            Activated+=delegate{ObserveChat();};
+            Activated+=delegate{if(!RequiredLocked)ObserveChat();};
             news=UpdateClient.ReadCached();
         }
         void LayoutWindow()
@@ -77,6 +82,7 @@ namespace LaoWuCat
         }
         public void Reveal()
         {
+            if(RequiredLocked){BringRequired(true);return;}
             returnAfterFight=false;
             if(!IsVisible){if(page==4&&sub==1&&!s.Mini)MarkRead();Build();Show();}else if(s.Mini){Mini();}
             if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
@@ -88,6 +94,7 @@ namespace LaoWuCat
         void Conceal(){Hide();host.Save();}
         public void Navigate(int p,int tab=0)
         {
+            if(RequiredLocked){BringRequired(true);return;}
             page=p;sub=tab;offset=0;scroller=null;modal=false;
             if(page==1){choice=null;onlyOwned=onlyLatest=scrollToChoice=false;rankFilter=-1;}
             if(page==2){prizes=null;slots.Clear();if(tab==1)PickRank();}
@@ -106,7 +113,9 @@ namespace LaoWuCat
                 ResetArenaView();ResetChatView();
                 scroller=null;homeCat=null;homeCount=homeAll=miniTotal=homeProgress=homeLevel=drawBalance=drawGap=null;
                 homeBar=null;modal=false;mask=null;pending=false;
-                Frame.Children.Clear();LayoutWindow();
+                Frame.Children.Clear();
+                if(RequiredLocked){RequiredPage();return;}
+                LayoutWindow();
                 double w=Frame.Width-24,h=Frame.Height-24;
                 Box(Frame,12,12,w,h,Paper,s.Mini?22:24,"#DBE5DD").Effect=Shadow(18,2,.20);
                 root=A(Frame,C(w,h),12,12);
@@ -183,17 +192,17 @@ namespace LaoWuCat
         }
         public void FromPet()
         {
-            if(host.Closed||drawing||pending||!IsVisible||modal)return;
+            if(host.Closed||RequiredLocked||drawing||pending||!IsVisible||modal)return;
             // Background refreshes must not disrupt composition in the chat box.
             if(page==6&&!s.Mini&&sub==1){
                 if(newsDot!=null)newsDot.Visibility=Unread?Visibility.Visible:Visibility.Collapsed;
                 ChatStatus();return;
             }
-            pending=true;Dispatcher.BeginInvoke(new Action(delegate{pending=false;if(IsVisible&&!modal&&!host.Closed&&!(page==6&&!s.Mini&&sub==1))Build(true);}),DispatcherPriority.Background);
+            pending=true;Dispatcher.BeginInvoke(new Action(delegate{pending=false;if(IsVisible&&!RequiredLocked&&!modal&&!host.Closed&&!(page==6&&!s.Mini&&sub==1))Build(true);}),DispatcherPriority.Background);
         }
         public void OnCount(bool ticket,Item gift)
         {
-            if(!IsVisible||WindowState==WindowState.Minimized)return;
+            if(RequiredLocked||!IsVisible||WindowState==WindowState.Minimized)return;
             if(!s.Paused&&homeCat!=null){homeCat.Dress(s,s.Total%2==0?26:27);pawTimer.Stop();pawTimer.Start();}
             if(miniTotal!=null)SetCount(miniTotal,s.Today,96,27);
             if(homeCount!=null)UpdateHome();

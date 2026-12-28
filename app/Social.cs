@@ -21,7 +21,25 @@ namespace LaoWuCat
         int rankTab;
         static readonly LanPlayer[] Nobody=new LanPlayer[0];
         bool ViewingArena {get{return IsVisible&&!s.Mini&&page==5&&WindowState!=WindowState.Minimized;}}
-        bool BusyHere {get{return ArenaLive||CardSeated||Updating||choosingUpdate||host.Closed;}}
+        bool GamesBlocked {get{return RequiredPending||RequiredLocked;}}
+        bool BusyHere {get{return GamesBlocked||ArenaLive||CardSeated||Updating||choosingUpdate||host.Closed;}}
+        // Results are enqueued on the socket worker. Give the final messages
+        // time to leave before disconnecting the table or a finished duel.
+        readonly System.Diagnostics.Stopwatch resultDelivery=new System.Diagnostics.Stopwatch();
+        internal bool RequiredMatchActive {get{
+            return CardsPlaying||room!=null&&room.Phase==DuelPhase.Fighting||
+                rps!=null&&(rps.Phase==RpsPhase.Choosing||rps.Phase==RpsPhase.Revealing)||
+                resultDelivery.IsRunning&&resultDelivery.ElapsedMilliseconds<2000;
+        }}
+        internal void FinishBeforeRequired()
+        {
+            if(host.Closed||!RequiredLocked||RequiredMatchActive)return;
+            ClearRematch();
+            DisconnectLobby();
+            if(table!=null)LeaveCards();
+            if(cardWindow!=null)HideCards();
+            CloseArena();
+        }
         bool HasInvitation {get{return presence!=null&&(presence.IsPairing||presence.Incoming!=null||presence.Outgoing!=null);}}
         string MyId {get{return presence==null?"local":presence.Id;}}
         LanPlayer[] Friends {get{
@@ -56,7 +74,7 @@ namespace LaoWuCat
         }
         void ConnectLobby()
         {
-            if(PreparingRestart||presence!=null||host.Closed||!s.LanEnabled||string.IsNullOrEmpty(Leaderboard.CleanName(s.Nickname)))return;
+            if(GamesBlocked||PreparingRestart||presence!=null||host.Closed||!s.LanEnabled||string.IsNullOrEmpty(Leaderboard.CleanName(s.Nickname)))return;
 #if TEST
             if(TestLocalPort<=0||TestRemotePort<=0)return;
             presence=TestCardPorts==null?new LanPresence(Dispatcher,TestLocalPort,TestRemotePort):new LanPresence(Dispatcher,TestLocalPort,TestCardPorts);
@@ -129,6 +147,7 @@ namespace LaoWuCat
         internal void SocialPulse(DateTime now)
         {
             if(host.Closed)return;
+            if(GamesBlocked&&HasInvitation)presence.Cancel();
             RefreshPresence();
             ShowRematchIfNeeded();
             // A pending invitation, update or fight gets precedence. Retrying
@@ -207,14 +226,14 @@ namespace LaoWuCat
         void ShowRematchIfNeeded()
         {
             var d=room;
-            if(host.Closed||d==null||!d.DirectInvite||!d.Active||d.Phase!=DuelPhase.Finished||d.Ready||!d.PeerReady){
+            if(GamesBlocked||host.Closed||d==null||!d.DirectInvite||!d.Active||d.Phase!=DuelPhase.Finished||d.Ready||!d.PeerReady){
                 ClearRematch();return;
             }
             if(rematchPrompt==d||(ViewingArena&&sub==0))return;
             HoldChat();rematchPrompt=d;
             var other=new LanPlayer{Id=opponentId,Name=d.Other.Name,Skin=d.Other.Look.Skin,Power=d.Other.Power};
             popups.ShowInvite(other,delegate(bool yes){
-                if(host.Closed||d!=room||rematchPrompt!=d)return;
+                if(GamesBlocked||host.Closed||d!=room||rematchPrompt!=d)return;
                 rematchPrompt=null;
                 if(yes)d.Accept();
                 else{

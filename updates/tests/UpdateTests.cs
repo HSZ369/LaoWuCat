@@ -146,6 +146,79 @@ namespace LaoWuCat
             return Protocol.Utf8.GetBytes(Protocol.Serializer().Serialize(envelope));
         }
 
+        private static void RequiredPolicy(RSA key)
+        {
+            string directory = Path.Combine(root, "policy");
+            var input = new Publication { OutputDirectory = directory, Url = Protocol.PublicFeed,
+                InstallerPath = Path.Combine(root, "1", "LaoWuCatSetup.exe") };
+            var ordinary = Publisher.Generate(input, key);
+            Assert(!ordinary.PublishedRequired && !ordinary.IsRequired, "ordinary release by default");
+            input.InstallerPath = null;
+            input.Required = true;
+            var changed = Publisher.Generate(input, key);
+            var required = Publisher.Existing(directory);
+            Assert(changed.PublishedRequired && !changed.IsRequired && changed.ReleaseId == ordinary.ReleaseId &&
+                new UpdateInfo(required, true).IsRequired, "signed policy changes without changing package identity");
+            string profile = UpdateClient.DataDirectory;
+            try
+            {
+                UpdateClient.DataDirectory = Path.Combine(root, "policy-client");
+                UpdateClient.ImportSource(Path.Combine(directory, Protocol.SourceFileName));
+                string cache = Path.Combine(UpdateClient.DataDirectory, Protocol.HashText(input.Url).Substring(0, 24) + ".json");
+                File.Copy(Path.Combine(directory, Protocol.ManifestName), cache);
+                var imported = UpdateClient.ReadCached();
+                Assert(imported != null && imported.HasUpdate && !imported.IsRequired,
+                    "import alone cannot require an update in a build without the embedded official channel");
+                UpdateClient.RestoreDefaultSource();
+            }
+            finally { UpdateClient.DataDirectory = profile; }
+            var serializer = Protocol.Serializer();
+            var fields = serializer.Deserialize<Dictionary<string, object>>(serializer.Serialize(required));
+            fields.Remove("Required");
+            var missing = serializer.Deserialize<SignedPayload>(serializer.Serialize(fields));
+            Assert(!missing.Required && !new UpdateInfo(missing, true).IsRequired, "old v1 manifests remain optional");
+            var invalid = serializer.Deserialize<SignedPayload>(serializer.Serialize(required));
+            invalid.Version = UpdateClient.CurrentVersion;
+            Assert(!new UpdateInfo(invalid, true).IsRequired, "current version never asks for a required reinstall");
+            invalid.Version = "7.9.9";
+            Assert(!new UpdateInfo(invalid, true).IsRequired, "older version cannot be required");
+            invalid.Url = "https://example.org/feed.json";
+            invalid.Version = required.Version;
+            Assert(!new UpdateInfo(invalid, true).IsRequired, "only exact official feed can require an update");
+            Reject<InvalidDataException>(() => Publisher.Sign(invalid, key), "custom feed cannot publish a required version");
+            invalid.Url = Protocol.PublicFeed;
+            invalid.Kind = Protocol.SourceKind;
+            Reject<InvalidDataException>(() => Publisher.Sign(invalid, key), "subscription cannot carry a policy");
+            invalid.Kind = Protocol.FeedKind;
+            invalid.Version = null; invalid.Size = 0; invalid.Sha256 = null;
+            invalid.NoticeId = Guid.NewGuid().ToString("N"); invalid.NoticeTitle = "通知"; invalid.NoticeBody = "消息";
+            Reject<InvalidDataException>(() => Publisher.Sign(invalid, key), "notice alone cannot require an update");
+
+            input.NoticeTitle = "公告"; input.NoticeBody = "新的说明"; input.Required = null;
+            var notice = Publisher.Generate(input, key);
+            Assert(notice.PublishedRequired && notice.HasNotice && notice.ReleaseId == ordinary.ReleaseId,
+                "notice-only edit keeps same-version update policy");
+            input.Required = false;
+            var withdrawn = Publisher.Generate(input, key);
+            var latest = Publisher.Existing(directory);
+            Protocol.RejectRollback(required, latest);
+            Assert(!withdrawn.PublishedRequired && !new UpdateInfo(latest, true).IsRequired &&
+                withdrawn.PublishedUtc > notice.PublishedUtc && withdrawn.ReleaseId == ordinary.ReleaseId,
+                "newer same-version signature withdraws requirement");
+            Reject<InvalidDataException>(() => Protocol.RejectRollback(latest, required),
+                "stale signature cannot restore required policy");
+            required.Issued = latest.Issued;
+            Reject<InvalidDataException>(() => Protocol.RejectRollback(latest, required),
+                "conflicting policy needs a later timestamp");
+            input.Required = true;
+            Publisher.Generate(input, key);
+            input.InstallerPath = Path.Combine(root, "2", "LaoWuCatSetup.exe");
+            input.Required = null;
+            Assert(!Publisher.Generate(input, key).PublishedRequired, "new version does not inherit required policy");
+            // Keep the loopback source as the only source for the existing embedded-channel fixture.
+            File.Delete(Path.Combine(directory, Protocol.SourceFileName));
+        }
+
         private static void Exercise(RSACryptoServiceProvider key)
         {
             string folder = Path.Combine(root, "公开 文件夹");
@@ -331,6 +404,7 @@ namespace LaoWuCat
                         passed += DeliveryTests.Run(key,root);
                         Roundtrip(key);
                         Exercise(key);
+                        RequiredPolicy(key);
                     }
                 }
                 else

@@ -9,6 +9,19 @@ namespace LaoWuCat
         static void CardEconomyTests()
         {
             int start=Assertions,hands=0;
+            Check(CardRules.Units.SequenceEqual(new[]{0,10,50,100,500,1000,2000,5000,10000,20000,50000,100000})&&
+                CardRules.MaxStake==4000000,"all original and manual-only stakes");
+            foreach(int bad in new[]{-1,1,9999,10001,30000,99999,100001,Int32.MaxValue})
+                Check(!CardRules.Valid(2,bad)&&!CardRules.Fits(2,bad,4,4000000),"reject unlisted stake "+bad);
+            var full=new PetState{Total=4050000};
+            string round=Guid.NewGuid().ToString("N");
+            Check(!full.RecordCards(round,12000001,4000000,50000)&&!full.RecordCards(round,0,4000001,0)&&
+                !full.RecordCards(round,0,4000000,50001)&&!full.RecordCards(round,-4000001,4000000,50000)&&
+                full.CardCoins==4050000&&full.CardRounds==0,"reject excess profit, risk, fee and loss");
+            Check(full.RecordCards(round,12000000,4000000,50000)&&full.CardCoins==16000000&&
+                full.CardRounds==1&&full.CardFees==50000,"collect maximum four-way pot");
+            var loss=new PetState{Total=4050000};
+            Check(loss.RecordCards(round,-4000000,4000000,50000)&&loss.CardCoins==0,"maximum loss plus fee");
             var root=Path.GetFullPath("work/economy-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             var profile=new Profile(root);
@@ -32,7 +45,9 @@ namespace LaoWuCat
                 int min=CardRules.Need(k,u,count),fee=u/2,cap=CardRules.Limit(k,u,count);
                 Check(CardRules.Fee(u)==fee&&CardRules.Bring(k,u,count,min)>0&&
                     (u==0||CardRules.Bring(k,u,count,min-1)==0)&&CardRules.Bring(k,u,count,cap+fee)==cap,"ready threshold");
-                Check(CardRules.Recommend(k,count,0)==0&&CardRules.Recommend(k,count,9999999)==5000,"safe defaults");
+                Check(CardRules.Fits(k,u,count,cap)&&!CardRules.Fits(k,u,count,cap+1)&&
+                    !CardRules.Fits(k,u,count,long.MaxValue),"bound remote budget before adding fee");
+                Check(CardRules.Recommend(k,count,0)==0&&CardRules.Recommend(k,count,long.MaxValue)==5000,"safe defaults");
                 int saved=0;var state=new PetState{Total=min};
                 using(var t=new CardRoom(state,()=>saved++,true,k,u,count)){
                     Check(t.Begin()&&t.Stake>0,"can play a single minimum buy-in");
@@ -47,7 +62,7 @@ namespace LaoWuCat
                     t.TestTimeout();t.TestStep();t.Lobby();
                     Check(saved==paid&&state.CardCoins==funds+earnings,"no double debit on lobby");
                 }
-                var abort=new PetState{Total=500000};
+                var abort=new PetState{Total=cap+fee};
                 using(var t=new CardRoom(abort,()=>{throw new Exception("incomplete game wrote a result");},true,k,u,count)){
                     Check(t.Begin(),"open high stakes");if(k!=2||count>2)t.TestStep();
                 }

@@ -91,26 +91,27 @@ namespace LaoWuCat
                 Check(!local.CanCards(id)&&local.Incoming==null,"unsupported and wrongly addressed caps ignored");
                 send("CARDS|"+pair+"1");
                 WaitPresence(()=>local.CanCards(id),"table capable peer");
-                foreach(string bad in new[]{"0|1","4|10","-1|10","1|-2","1|00","3|50|extra"})
+                foreach(string bad in new[]{"0|1","4|10","-1|10","1|-2","1|00","3|50|extra",
+                    "1|0100000","2|100001","3|30000","2|2147483648"})
                     send("PI|"+pair+key+"|"+bad);
                 Pump(170);
                 Check(local.Incoming==null&&local.CardKind==-1,"malformed table rules rejected");
-                local.InviteCards(id,4,0);local.InviteCards(id,1,5);
+                local.InviteCards(id,4,0);local.InviteCards(id,1,5);local.InviteCards(id,2,100001);
                 Check(!local.CardInvitation,"invalid local rules rejected");
                 Pump(1000);
-                local.InviteCards(id,2,100);
+                local.InviteCards(id,2,100000);
                 string[] invite=read("PI");
-                Check(invite.Length==7&&invite[5]=="2"&&invite[6]=="100","terms in single directed invite");
+                Check(invite.Length==7&&invite[5]=="2"&&invite[6]=="100000","terms in single directed invite");
                 send("A|"+pair+invite[4]+"|"+key);send("RC|"+pair+invite[4]);Pump(160);
                 Check(local.CardInvitation&&!local.IsPairing,"other modes cannot change table requests");
                 send("PA|"+pair+invite[4]+"|"+key);Pump(120);
                 Check(local.CardInvitation&&!local.IsPairing,"unsealed approval cannot start a listener");
-                byte[] approval=Encoding.ASCII.GetBytes("P1|2|100|"+invite[4]+"|"+key);
+                byte[] approval=Encoding.ASCII.GetBytes("P1|2|100000|"+invite[4]+"|"+key);
                 send("PA|"+pair+invite[4]+"|"+Convert.ToBase64String(box.Seal(publicKey,local.Id,approval)));
                 string[] message=read("PM");
                 Check(message.Length==6&&message[4]==invite[4]&&message[5].Length>27,"room code is sealed");
                 var code=Encoding.ASCII.GetString(box.Open(publicKey,local.Id,Convert.FromBase64String(message[5]))).Split('|');
-                Check(code.Length==6&&code[0]=="P1"&&code[1]=="2"&&code[2]=="100"&&code[3]==invite[4]&&
+                Check(code.Length==6&&code[0]=="P1"&&code[1]=="2"&&code[2]=="100000"&&code[3]==invite[4]&&
                     code[4]==key&&code[5].Length==27,"room code bound to both nonces and approved rules");
                 local.Cancel();Check(read("PC")[4]==invite[4],"cancel after approval");
                 send("PK|"+pair+invite[4]+"|"+key);Pump(160);
@@ -183,6 +184,7 @@ namespace LaoWuCat
 
         static void TableParty(Dispatcher ui)
         {
+            const int stake=100000;
             // A loopback star simulates one host, three players and a waiting
             // replacement. No UDP broadcast, LAN adapter or actual profile.
             var sockets=new List<UdpClient>();int[] ports;
@@ -198,7 +200,7 @@ namespace LaoWuCat
                     table.Notice+=s=>note=s;
                     table.CardMatched+=(l,h,p,g,u)=>{
                         int n=Array.FindIndex(guests,v=>v.Id==p.Id);
-                        Check(n>=0&&h&&g==2&&u==100&&server[n]==null,"unique host seat");
+                        Check(n>=0&&h&&g==2&&u==stake&&server[n]==null,"unique host seat");
                         hosted++;var wire=server[n]=new CardWire(ui,l);
                         wire.Connected+=()=>ready++;wire.Closed+=s=>lost++;
                         wire.Received+=s=>{Check(s=="player"+n,"reply belongs to this seat");seen[n]++;};
@@ -208,7 +210,7 @@ namespace LaoWuCat
                     for(int i=0;i<4;i++){
                         int n=i;var member=guests[n]=new LanPresence(ui,ports[n+1],ports[0]);
                         member.CardMatched+=(l,h,p,g,u)=>{
-                            Check(!h&&p.Id==table.Id&&g==2&&u==100,"guest seat metadata");
+                            Check(!h&&p.Id==table.Id&&g==2&&u==stake,"guest seat metadata");
                             var wire=client[n]=new CardWire(ui,l);
                             wire.Connected+=()=>ready++;
                             wire.Received+=s=>{Check(s=="手牌"+n&&wire.Send("player"+n),"private hand stays at its seat");};
@@ -221,21 +223,23 @@ namespace LaoWuCat
                     for(int n=0;n<4;n++){
                         var member=guests[n];
                         if(n==3){
-                            table.InviteCards(member.Id,2,100);
+                            table.InviteCards(member.Id,2,stake);
                             Check(!table.CardInvitation&&note.Contains("满"),"fourth guest refused while full");
                             client[0].Dispose();WaitPresence(()=>lost==1,"one guest leaves");
                         }
-                        table.InviteCards(member.Id,2,100);table.Tick(owner);
-                        if(n==0)table.InviteCards(guests[1].Id,2,100);
+                        table.InviteCards(member.Id,2,stake);table.Tick(owner);
+                        if(n==0)table.InviteCards(guests[1].Id,2,stake);
                         WaitPresence(()=>member.Incoming!=null,"single invited seat "+n,5000);
-                        Check(table.Outgoing.Id==member.Id&&guests.Count(p=>p.Incoming!=null)==1,"one pending table offer");
+                        Check(table.Outgoing.Id==member.Id&&member.CardUnit==stake&&guests.Count(p=>p.Incoming!=null)==1,"one pending table offer");
                         member.Answer(true);
                         WaitPresence(()=>ready==(n+1)*2,"independent connection "+n,10000);
-                        table.InviteCards(member.Id,2,100);
+                        table.InviteCards(member.Id,2,stake);
                         Check(!table.CardInvitation,"cannot invite one guest twice");
                         if(n==0){
-                            table.InviteCards(guests[1].Id,3,100);
+                            table.InviteCards(guests[1].Id,3,stake);
                             Check(!table.CardInvitation,"cannot mix terms across one table");
+                            table.InviteCards(guests[1].Id,2,50000);
+                            Check(!table.CardInvitation,"cannot switch stakes across one table");
                         }
                         Check(server[n].Send("手牌"+n),"private projection");
                         WaitPresence(()=>seen[n]==1,"seat reply");

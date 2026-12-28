@@ -51,68 +51,187 @@ namespace LaoWuCat
         {
             switch(cardChoice){
             case 0:return player.Role+"  "+player.Count+" 张";
-            case 1:return "已下 "+player.Bet;
-            case 2:return (player.Role!=""?player.Role+" ":"")+"余 "+player.Stack;
-            default:return player.Role+"  注 "+player.Bet;
+            case 1:return "已下 "+F(player.Bet);
+            case 2:return (player.Role!=""?player.Role+" ":"")+"余 "+F(player.Stack);
+            default:return player.Role+"  注 "+F(player.Bet);
+            }
+        }
+        int cardPeer=-1;
+        static string SeatMark(CardView v,int me,int i,int kind)
+        {
+            if(i==me)return "我";
+            var a=v.Seats[i];
+            if(kind==1)return "牌友";
+            if(kind==0){
+                if(a.Role=="农民"&&v.Seats[me].Role=="农民")return "队友";
+                if(a.Role=="地主")return "地主";
+                if(a.Role=="农民")return "农民";
+                if(a.Role=="")return "玩家";
+            }
+            if(kind==3&&a.Role=="庄家")return "庄家";
+            return "对手";
+        }
+        static string HiddenHand(CardSeatView seat,bool over)
+        {
+            if(seat.Folded)return "已弃牌";
+            if(seat.Count==0)return over?"已出完":"等待发牌";
+            return over?"未摊牌":"未亮牌";
+        }
+        static void ReadableCards(Canvas c,int[] ids,double center,double y,double width,double max,int columns,double gap)
+        {
+            if(ids.Length==0)return;
+            int rows=(ids.Length+columns-1)/columns;
+            int per=(ids.Length+rows-1)/rows;
+            double w=Math.Min(max,(width-(per-1)*gap)/per);
+            for(int row=0;row<rows;row++){
+                int count=Math.Min(per,ids.Length-row*per);
+                double x=center-(count*(w+gap)-gap)*.5;
+                for(int j=0;j<count;j++)PlayingCard(c,ids[row*per+j],x+j*(w+gap),y+row*(w*1.375+3),w);
             }
         }
         void CardOpponent(Canvas c,int i,double x,double w)
         {
             var t=table;var v=t.View;var p=t.People[i];var seat=v.Seats[i];
-            bool turn=i==v.Turn;
-            var chip=Box(c,x,48,w,72,turn?"#FFF0BC":"#86203E39",14,turn?"#FFCF6F":"#38BCE1D3");
-            chip.ToolTip=SeatName(p)+"  ·  "+CardNumbers(seat)+"  "+seat.Label;
-            Box(c,x+6,54,30,30,turn?White:"#FFEBC9",15);
-            PetArt(c,x+5,52,32,new Outfit{Skin=p.Skin},5,true).IsHitTestVisible=false;
-            string ink=turn?Ink:White;
-            L(c,(i+1)+" · "+p.Name,x+41,51,12,ink,true,w-46);
-            string detail=v.Over&&t.Kind!=0?seat.Label:CardNumbers(seat).Trim();
-            L(c,detail,x+41,69,detail.Length>9?9.5:10.7,turn?Green:Sea,true,w-45);
-            string label=v.Over?CardResult(seat,t.Unit):seat.Folded?"已弃牌":turn?"正在行动":seat.Label;
-            if(label=="")label=cardChoice==2?"下注 "+seat.Bet:"等待";
-            L(c,(p.AI?"AI  ·  ":"")+label,x+3,91,label.Length>9?10.5:11.5,turn?Ink:v.Over&&seat.Delta>t.Fee?Gold:White,true,w-6,true);
+            bool turn=!v.Over&&i==v.Turn,folded=seat.Folded;
+            string role=SeatMark(v,t.Me,i,t.Kind),who=(i+1)+" 号 · "+p.Name;
+            string bg=turn?"#FFF0C7":folded?"#F0F1EE":"#E6F2EC";
+            string edge=turn?"#E9A53C":folded?"#DFE5DE":"#CDE5D8";
+            string ink=turn?"#874113":folded?"#63756C":Ink;
+            var tile=C(w,94);
+            var button=Tile(c,x,36,tile,"查看 "+(i+1)+" 号手牌",()=>{cardPeer=i;CardShow("peer");},bg,14,edge);
+            button.ToolTip=who+"  ·  "+CardNumbers(seat).Trim()+"  ·  点开查看";
+            Box(tile,6,4,24,24,White,12);
+            PetArt(tile,5,3,26,new Outfit{Skin=p.Skin},5,true).IsHitTestVisible=false;
+            L(tile,who,34,8,11.7,ink,true,w-(p.AI?62:40));
+            if(p.AI){
+                Box(tile,w-26,7,21,16,turn?"#FBD792":"#D2E6DC",5);
+                L(tile,"AI",w-26,8,10.4,ink,true,21,true);
+            }
+            int[] visible=seat.Cards;
+            bool clear=visible.Length>0&&!folded;
+            if(clear&&visible.Length<=5){
+                ReadableCards(tile,visible,w/2,31,w-10,27,5,1);
+            }else if(folded||seat.Count==0){
+                L(tile,HiddenHand(seat,v.Over),3,40,13,ink,true,w-6,true);
+            }else{
+                double at=w/2-51;
+                int n=Math.Min(3,seat.Count);
+                for(int j=0;j<n;j++)PlayingCard(tile,clear?visible[j]:-1,at+(3-n)*5+j*10,32,25);
+                L(tile,(t.Kind==0?"余 ":"")+seat.Count+" 张",w/2-4,39,13,ink,true,58,true);
+            }
+            string info=turn?"行动中":folded?"不再跟注":seat.Label;
+            if(v.Over)info=CardResult(seat,t.Unit);
+            else if(!turn&&!folded){
+                if(info==""||info=="等待"||info=="待亮牌")info=t.Kind==0?"等待":seat.Bet>0?"注 "+F(seat.Bet):"等待";
+                if(t.Kind==2&&seat.Bet>0)info="注 "+F(seat.Bet);
+            }
+            string line=role+" · "+info;
+            if(v.Over&&clear&&visible.Length>5)line="看牌 › "+info;
+            if(!v.Over&&t.Kind==2&&!turn&&seat.Role!=""&&!folded)line=seat.Role+" · "+info;
+            if(!v.Over&&folded)line="退出本轮";
+            L(tile,line,2,71,line.Length>11?10.6:11.8,v.Over&&seat.Delta<t.Fee?Alert:ink,true,w-4,true);
+        }
+        void CardPeerDetails(Canvas c)
+        {
+            var t=table;var v=t.View;int i=cardPeer;
+            if(v==null||i<0||i>=v.Seats.Length||i==t.Me)return;
+            var a=v.Seats[i];var p=t.People[i];bool open=a.Cards.Length!=0&&!a.Folded;
+            Box(c,16,55,336,67,"#E4F2E9",14);
+            PetArt(c,27,60,55,new Outfit{Skin=p.Skin},5,true).IsHitTestVisible=false;
+            L(c,(i+1)+" 号 · "+SeatName(p),91,64,15,Ink,true,250);
+            L(c,CardNumbers(a).Trim()+"   "+(v.Over?CardResult(a,t.Unit):a.Label),91,92,12,Green,true,250);
+            Box(c,16,132,336,186,Felt,15);
+            L(c,(open?"公开手牌":HiddenHand(a,v.Over))+"  ·  "+a.Count+" 张",24,144,14,White,true,320,true);
+            if(open){
+                int columns=a.Cards.Length<=5?5:(a.Cards.Length+1)/2;
+                double max=a.Cards.Length<=5?62:46;
+                double y=a.Cards.Length<=5?197:176;
+                ReadableCards(c,a.Cards,184,y,314,max,columns,2);
+            }else if(a.Count>0&&!a.Folded){
+                int n=Math.Min(5,a.Count);
+                CardStrip(c,Enumerable.Repeat(-1,n).ToArray(),184,186,284,62);
+            }else L(c,a.Folded?"弃牌不展示底牌":a.Count==0&&v.Over?"这位玩家已出完手牌":"还没有发牌",21,217,15,Sea,true,326,true);
+            string reason=open?"这里展示对方已经公开的牌":a.Folded?"本局这位玩家已弃牌":a.Count==0?(v.Over?"本局已结束":"等待本局发牌"):v.Over?"本局无需摊牌，底牌不公开":"牌背只表示持牌，张数以上方数字为准";
+            L(c,reason,10,335,12.3,Sub,true,348,true);
+            B(c,16,374,336,41,"返回牌桌",()=>CardShow(""));
         }
         void CardCenter(Canvas c)
         {
             var t=table;var v=t.View;int k=t.Kind;
-            CardFelt(c,36,198);
             var other=Enumerable.Range(1,t.Size-1).Select(i=>(i+t.Me)%t.Size).ToArray();
             if(k==0){
-                CardOpponent(c,other[0],10,135);CardOpponent(c,other[1],255,135);
-                L(c,"底牌",150,47,11,Sea,true,100,true);
-                CardStrip(c,v.Board.Length==0?new[]{-1,-1,-1}:v.Board,200,68,98,30);
+                CardOpponent(c,other[0],0,143);CardOpponent(c,other[1],257,143);
+                Box(c,149,36,102,94,"#FFF4DD",14,"#F0DEC0");
+                L(c,"地主底牌",149,44,12,"#81481C",true,102,true);
+                ReadableCards(c,v.Board.Length==0?new[]{-1,-1,-1}:v.Board,200,68,94,29,3,2);
+                L(c,v.Board.Length==0?"待揭晓":"已公开",149,109,10.6,"#81481C",true,102,true);
             }else{
-                double step=other.Length==1?186:384.0/other.Length;
-                for(int i=0;i<other.Length;i++)CardOpponent(c,other[i],200-step*other.Length/2+i*step+3,step-6);
+                double step=406.0/other.Length;
+                for(int i=0;i<other.Length;i++)CardOpponent(c,other[i],i*step,step-6);
             }
-            int before=c.Children.Count;
+            CardFelt(c,136,96);
+            string title="",subtitle="",empty="",caption=v.Note;
+            int[] board=new int[0];int owner=v.LastSeat;
             if(k==0){
-                if(v.Trick.Length>0)CardStrip(c,v.Trick,200,135,374,45);
-                else {
-                    L(c,v.Board.Length==0?"等待叫分":"自由出牌",0,150,17,White,true,400,true);
-                    L(c,v.Board.Length==0?"最高 3 分 · 拿走三张底牌":"本轮可选择任意有效牌型",0,177,11,Sea,false,400,true);
+                if(v.Trick.Length>0){
+                    title=owner==t.Me?"我出的牌":(owner+1)+" 号出牌";
+                    subtitle=CardLandlord.Combination(v.Trick);
+                    board=v.Trick;
+                }else{
+                    title=v.Board.Length==0?"叫分区":"本轮首出";
+                    subtitle=v.Board.Length==0?"最高 3 分":"自由出牌";
+                    empty=v.Board.Length==0?"最高分获得三张底牌":v.Turn==t.Me?"轮到我，任选有效牌型":"等 "+(v.Turn+1)+" 号先出牌";
                 }
             }else if(k==1){
-                if(v.Board.Length==0)L(c,"先下注，再发牌",0,151,16,White,true,400,true);
-                else {
-                    int[] board=v.Over?v.Board:v.Board.Concat(new[]{-1}).ToArray();
-                    L(c,"电脑庄家",17,146,12,Sea,true,83,true);
-                    L(c,v.Over?CardBlackjack.Points(board)+" 点":"暗牌待开",17,165,12,Gold,true,83,true);
-                    CardStrip(c,board,215,130,220,49);
+                title="电脑庄家";
+                if(v.Board.Length==0){subtitle="庄家手牌";empty="先下注，再发牌";}
+                else{
+                    board=v.Over?v.Board:v.Board.Concat(new[]{-1}).ToArray();
+                    subtitle=v.Over?CardBlackjack.Points(board)+" 点":"1 张暗牌";
                 }
             }else if(k==2){
-                var community=v.Board.Concat(Enumerable.Repeat(-1,Math.Max(0,5-v.Board.Length))).ToArray();
-                CardStrip(c,community,200,129,301,50);
+                title="公共牌";subtitle="已开 "+v.Board.Length+" / 5";
+                board=v.Board;
             }else{
-                if(v.Trick.Length>0)CardStrip(c,v.Trick,200,129,289,50);
-                else L(c,v.Stage=="抢庄"?"谁来坐庄？":v.Stage=="下注"?"闲家选择注额":"请亮出五张牌",0,151,16,White,true,400,true);
+                if(v.Trick.Length>0){
+                    int idx=Array.FindIndex(v.Seats,a=>a.Cards.SequenceEqual(v.Trick));
+                    if(idx>=0)owner=idx;
+                    title=owner==t.Me?"我亮的牌":(owner+1)+" 号亮牌";
+                    subtitle=owner>=0&&owner<v.Seats.Length?v.Seats[owner].Label:"已公开";
+                    board=v.Trick;
+                }else{
+                    bool grab=v.Stage=="抢庄",bet=v.Stage=="下注";
+                    title=grab?"抢庄区":bet?"下注区":"亮牌区";
+                    subtitle=grab?"抽签定庄":bet?"闲家下注":"每人 5 张";
+                    empty=grab?"选择是否坐庄":bet?"选择下注倍数":"等待首位玩家亮牌";
+                }
             }
-            var hint=L(c,v.Note,8,205,12,White,true,384,true);
-            string key=k+"/"+v.Stage+"/"+String.Join(",",v.Board)+"/"+String.Join(",",v.Trick);
+            L(c,title,2,157,14,White,true,96,true);
+            L(c,subtitle,2,181,12,Gold,true,96,true);
+            Box(c,98,152,1,46,"#55DDECE3",0);
+            int before=c.Children.Count;
+            if(k==2){
+                for(int j=0;j<5;j++){
+                    double x=112+56*j;
+                    if(j<board.Length)PlayingCard(c,board[j],x,143,46);
+                    else{
+                        Box(c,x,143,46,62,"#40113430",7,"#819DD4BC");
+                        L(c,j<3?"翻牌":j==3?"转牌":"河牌",x,165,11,"#C2E4D6",true,46,true);
+                    }
+                }
+            }else if(board.Length==0)L(c,empty,103,164,15,White,true,286,true);
+            else{
+                int rows=board.Length>10?2:1;
+                int per=(board.Length+rows-1)/rows;
+                double w=Math.Min(rows==2?22:46,(282-(per-1)*2.0)/per);
+                ReadableCards(c,board,248,174-(rows*w*1.375+(rows-1)*3)/2,282,w,10,2);
+            }
+            var hint=L(c,caption,8,209,11.8,White,true,384,true);
+            string key=k+"/"+v.Stage+"/"+owner+"/"+String.Join(",",v.Board)+"/"+String.Join(",",v.Trick);
             if(priorCardFrame!=key&&SystemParameters.ClientAreaAnimation&&cardWindow.ShowActivated){
                 for(int i=before;i<c.Children.Count-1;i++){
                     var tile=c.Children[i] as Artwork;
-                    if(tile!=null)Arrive(tile,(i-before)*1.8-6,v.LastSeat==t.Me?13:-11,150+Math.Min(5,i-before)*17);
+                    if(tile!=null)Arrive(tile,(i-before)*1.8-6,owner==t.Me?10:-9,150+Math.Min(5,i-before)*17);
                 }
                 Arrive(hint,0,5,160);
             }
@@ -121,16 +240,17 @@ namespace LaoWuCat
         void CardHand(Canvas c,int[] ids,double center,double y,double width,double max,bool interactive,bool accent)
         {
             if(ids.Length==0)return;
-            double w=Math.Min(max,width/(1+.53*(ids.Length-1)));
+            double w=Math.Min(max,(width-2*(ids.Length-1))/ids.Length);
+            double lift=w<44?6:8;
             double gap=ids.Length==1?0:Math.Min(w+5,(width-w)/(ids.Length-1));
             double left=center-(w+(ids.Length-1)*gap)/2;
             if(accent)Box(c,center-width/2-3,y-4,width+6,w*1.375+9,"#CCF3DE",10,"#55B18D");
             for(int j=0;j<ids.Length;j++){
                 int id=ids[j];double x=left+j*gap;
                 if(!interactive){PlayingCard(c,id,x,y,w);continue;}
-                var tile=A(c,C(w,w*1.375+8),x,y-8);tile.Background=Brushes.Transparent;tile.Cursor=Cursors.Hand;
+                var tile=A(c,C(w,w*1.375+lift),x,y-lift);tile.Background=Brushes.Transparent;tile.Cursor=Cursors.Hand;
                 tile.ToolTip=CardName(id);ToolTipService.SetInitialShowDelay(tile,750);AutomationProperties.SetName(tile,CardName(id));
-                var normal=PlayingCard(tile,id,0,8,w);var active=PlayingCard(tile,id,0,0,w,true);
+                var normal=PlayingCard(tile,id,0,lift,w);var active=PlayingCard(tile,id,0,0,w,true);
                 Action update=delegate{
                     bool on=cardSelected.Contains(id);
                     normal.Visibility=on?Visibility.Hidden:Visibility.Visible;
@@ -179,14 +299,21 @@ namespace LaoWuCat
         {
             var t=table;var v=t.View;var me=v.Seats[t.Me];int[] cards=me.Cards;
             cardSelected.RemoveWhere(id=>!cards.Contains(id));
-            string label=(t.Me+1)+" 号 · 我    "+CardNumbers(me);
-            L(c,label,2,242,12,Ink,true,190);
-            string right=t.Kind==2?"本轮下注 "+me.Bet:t.Kind==0?v.Detail:me.Label;
+            bool mine=!v.Over&&v.Turn==t.Me&&!t.Pending;
+            Box(c,0,238,400,154,mine?"#FFF5DB":"#EAF3ED",15,mine?"#E9B558":"#CFE5D9");
+            Box(c,7,243,74,21,mine?"#995216":Ink,8);
+            L(c,"我的手牌",7,245,12,White,true,74,true);
+            string label=(t.Me+1)+" 号"+(me.Role==""?"":" · "+me.Role);
+            if(t.Kind==0)label+=" "+me.Count+" 张";
+            if(t.Kind==2)label+=" 余 "+F(me.Stack);
+            L(c,label,87,245,11.8,Ink,true,134);
+            string right=t.Kind==2?"下注 "+F(me.Bet):t.Kind==0?v.Detail:me.Label;
             if(t.Kind==2&&v.Board.Length>=3&&cards.Length==2)
                 right=CardTexas.HandName(CardTexas.Evaluate(cards.Concat(v.Board).ToArray()))+" · "+right;
             if(t.Kind==1&&v.Extra.Length>0&&!v.Over)right=v.Second?"当前为右手":t.Me==v.Turn?"当前为左手":me.Label;
+            if(t.Kind==3&&me.Bet>0&&!v.Over)right=me.Label+"  注 "+F(me.Bet);
             if(v.Over)right=(t.Kind==0?"":me.Label+" · ")+CardResult(me,t.Unit);
-            L(c,right,192,241,13,v.Over&&me.Delta<t.Fee?Alert:Green,true,206).TextAlignment=TextAlignment.Right;
+            L(c,right,219,244,right.Length>14?11:12.6,v.Over&&me.Delta<t.Fee?Alert:Green,true,172).TextAlignment=TextAlignment.Right;
             if(cards.Length==0){
                 if(v.Over){
                     ArtCat(c,200,295,64);
@@ -199,14 +326,16 @@ namespace LaoWuCat
                 bool choose=!v.Over&&v.Board.Length>0;
                 if(cards.Length>11){
                     int split=(cards.Length+1)/2;
-                    CardHand(c,cards.Take(split).ToArray(),200,266,390,37,choose,false);
-                    CardHand(c,cards.Skip(split).ToArray(),200,322,390,37,choose,false);
-                }else CardHand(c,cards,200,278,390,62,choose,false);
+                    CardHand(c,cards.Take(split).ToArray(),200,272,386,34,choose,false);
+                    CardHand(c,cards.Skip(split).ToArray(),200,325,386,34,choose,false);
+                }else CardHand(c,cards,200,cards.Length>7?317-Math.Min(62,388.0/cards.Length-2)*.6875:280,386,62,choose,false);
             }else if(t.Kind==1&&v.Extra.Length>0){
-                CardHand(c,cards,98,282,182,55,false,!v.Over&&v.Turn==t.Me&&!v.Second);
-                CardHand(c,v.Extra,302,282,182,55,false,!v.Over&&v.Turn==t.Me&&v.Second);
-            }else CardHand(c,cards,200,271,390,70,t.Kind==3&&v.Stage=="亮牌"&&!v.Over,false);
-            cardHelp=L(c,v.Detail,1,374,12,Sub,true,398,true);
+                L(c,"左手 · "+CardBlackjack.Points(cards)+" 点",6,267,11,Green,true,185,true);
+                L(c,"右手 · "+CardBlackjack.Points(v.Extra)+" 点",209,267,11,Green,true,185,true);
+                CardHand(c,cards,99,288,178,55,false,!v.Over&&v.Turn==t.Me&&!v.Second);
+                CardHand(c,v.Extra,301,288,178,55,false,!v.Over&&v.Turn==t.Me&&v.Second);
+            }else CardHand(c,cards,200,274,386,68,t.Kind==3&&v.Stage=="亮牌"&&!v.Over,false);
+            cardHelp=L(c,v.Detail,5,374,11.7,Ink,true,390,true);
             if(!v.Over)CardSelection();
             else if(t.Unit>0)cardHelp.Text=CardReceipt();
             else cardHelp.Text="友谊局不计币 · 点「记录」查看明细";
@@ -221,8 +350,8 @@ namespace LaoWuCat
         {
             var t=table;var v=t.View;
             cardFaces.Clear();
-            L(c,v.Stage,1,5,14,Ink,true,73);
-            L(c,t.Kind==2?"底池 "+F(v.Pot):CardRules.Stakes(t.Unit),76,7,12,Green,true,105);
+            L(c,v.Stage,1,5,14,Ink,true,63);
+            L(c,t.Kind==2?"底池 "+F(v.Pot):CardRules.Stakes(t.Unit),64,7,v.Pot>999999?11.5:12,Green,true,114);
             bool mine=v.Turn==t.Me&&!t.Pending;
             Box(c,180,1,133,28,mine?"#FFE4A9":Soft,11);
             cardClock=L(c,CardCountdown(),180,6,12,mine?"#894816":Green,true,133,true);
@@ -257,6 +386,15 @@ namespace LaoWuCat
                 bool main=a.Id=="play"||a.Id=="show"||a.Id=="grab"||a.Id=="raise"||a.Id=="hit"||a.Id=="bid3"||a.Id=="bet1";
                 var b=B(c,j*step,397,step-6,41,a.Title,()=>CardChoose(a),hot?Peach:light?Faint:main?Ink:Mint,
                     hot?Alert:main?White:Ink,12,a.Title.Length>6?11.5:13);
+                if(a.Title.Length>=8&&step<135){
+                    int split=a.Title.LastIndexOf(' ');
+                    if(split>0){
+                        var stack=C(step-8,37);
+                        L(stack,a.Title.Substring(0,split),0,0,11,hot?Alert:main?White:Ink,true,step-8,true);
+                        L(stack,a.Title.Substring(split+1),0,16,12.5,hot?Alert:main?White:Ink,true,step-8,true);
+                        b.Content=stack;
+                    }
+                }
                 if(a.Id=="hint"&&v.Hint.Length==0)b.ToolTip=t.Kind==0?"没有可以压过的牌":"无整十组合，可直接亮牌";
             }
         }
@@ -349,12 +487,12 @@ namespace LaoWuCat
             for(int j=0;j<t.Size;j++){
                 var person=t.People[j];var seat=v.Seats[j];
                 int[] faces=j==t.Me?seat.Cards.Concat(v.Extra).ToArray():seat.Cards;
-                double h=faces.Length==0?59:112;
+                double h=faces.Length==0?59:faces.Length>10?146:112;
                 Box(list,0,y,326,h,j==t.Me?"#E0F4E8":White,12);
-                L(list,(j+1)+" · "+SeatName(person),12,y+6,13,Ink,true,195);
+                L(list,(j+1)+" 号 "+SeatMark(v,t.Me,j,t.Kind)+" · "+SeatName(person),12,y+6,12.5,Ink,true,180);
                 L(list,v.Over?CardResult(seat,t.Unit):"下注 "+F(seat.Bet),196,y+6,13,seat.Delta<t.Fee?Alert:Green,true,116).TextAlignment=TextAlignment.Right;
-                L(list,seat.Role+"   "+seat.Label,12,y+30,12,Sub,false,296);
-                if(faces.Length>0)CardStrip(list,faces,162,y+54,302,38);
+                L(list,seat.Role+"  "+seat.Label+(faces.Length==0?"   "+HiddenHand(seat,v.Over)+(seat.Count>0?" · "+seat.Count+" 张":""):""),12,y+30,12,Sub,false,296);
+                if(faces.Length>0)ReadableCards(list,faces,162,y+54,302,faces.Length>10?29:38,10,1);
                 y+=h+6;
             }
             L(list,"最近行动",2,y+9,14,Green,true);y+=42;

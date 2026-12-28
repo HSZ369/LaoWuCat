@@ -59,8 +59,10 @@ namespace LaoWuCat
         internal int Humans{get{return People.Count(x=>!x.AI);}}
         internal bool Connected{get{return !Disposed&&(Hosting||People.Length>0)&&guests.All(x=>x.Online);}}
         internal bool Ready{get{return Connected&&Me<People.Length&&People[Me].Ready;}}
-        internal bool CanStart{get{return Hosting&&Connected&&!Playing&&guests.All(x=>x.Person.Ready)&&Stake>0;}}
-        internal bool CanInvite{get{return Hosting&&Connected&&!Playing&&guests.Count+1<Size;}}
+        internal Func<bool> BlockNewRounds {private get;set;}
+        internal bool LockedForUpdate{get{return BlockNewRounds!=null&&BlockNewRounds();}}
+        internal bool CanStart{get{return !LockedForUpdate&&Hosting&&Connected&&!Playing&&guests.All(x=>x.Person.Ready)&&Stake>0;}}
+        internal bool CanInvite{get{return !LockedForUpdate&&Hosting&&Connected&&!Playing&&guests.Count+1<Size;}}
         internal int Fee{get{return CardRules.Fee(Unit);}}
         internal long Stake{get{return !Hosting&&Ready&&approved>0?approved:CardRules.Bring(Kind,Unit,Size,state.CardCoins);}}
         internal CardView View{get;private set;}
@@ -198,14 +200,14 @@ namespace LaoWuCat
         }
         internal bool ToggleReady()
         {
-            if(Hosting||!Connected||Playing||waiting||(!Ready&&Stake==0))return false;
+            if(LockedForUpdate||Hosting||!Connected||Playing||waiting||(!Ready&&Stake==0))return false;
             long amount=Ready?0:Stake;
             if(!Send(guests[0],new CardPacket{Type="ready",Size=Size,Round=round,Budget=amount,Receipt=sent+1}))return false;
             sent++;waiting=true;if(amount!=0)approved=amount;Change();return true;
         }
         internal bool Act(CardMove move)
         {
-            if(!Connected||waiting||!Playing||View.Turn!=Me||move==null)return false;
+            if(!Connected||waiting||!Playing||View.Turn!=Me||move==null||move.Amount<0||move.Amount>approved)return false;
             if(Hosting)return Play(0,move);
             if(!Send(guests[0],new CardPacket{Type="move",Revision=revision,Round=round,Move=move}))return false;
             waiting=true;Change();return true;
@@ -264,7 +266,7 @@ namespace LaoWuCat
                 }
                 if(p.Type=="move"){
                     if(!Playing||p.Revision!=revision||p.Round!=round)return;
-                    if(p.Move!=null&&Text(p.Move.Id,12)&&p.Move.Amount>=0&&p.Move.Amount<=CardRules.MaxStake&&
+                    if(p.Move!=null&&Text(p.Move.Id,12)&&p.Move.Amount>=0&&p.Move.Amount<=g.Person.Budget&&
                         Cards(p.Move.Cards,20)&&Play(guests.IndexOf(g)+1,p.Move))return;
                     Broadcast();return;
                 }
@@ -301,7 +303,7 @@ namespace LaoWuCat
             if(v==null)return p.Round=="";
             Guid id;
             bool fresh=p.Round!=round;
-            if(!Guid.TryParseExact(p.Round,"N",out id)||fresh&&(approved==0||v.Over||Playing||p.Round==state.LastCardRound||p.Round==lastPaid||p.Size!=Size)||
+            if(!Guid.TryParseExact(p.Round,"N",out id)||fresh&&(LockedForUpdate||approved==0||v.Over||Playing||p.Round==state.LastCardRound||p.Round==lastPaid||p.Size!=Size)||
                 !fresh&&(p.Me!=Me||p.Size!=Size||View==null||View.Over&&!v.Over)||
                 !v.Over&&(!me.Ready||me.Budget!=approved))return false;
             long cap=CardRules.Limit(Kind,Unit,p.Size);
@@ -313,7 +315,20 @@ namespace LaoWuCat
             foreach(var a in v.Actions)if(a==null||!Text(a.Id,12)||!Text(a.Title,20)||a.Min<0||a.Min>a.Max||a.Max>cap||a.Step<1||a.Step>cap)return false;
             foreach(var x in v.Seats)if(x==null||!Cards(x.Cards,24)||x.Count<0||x.Count>24||
                 !Text(x.Label,80)||!Text(x.Role,30)||x.Bet<0||x.Bet>cap||x.Stack<0||x.Stack>(Kind==2&&v.Over?cap*p.Size:cap)||
-                x.Delta< -cap||x.Delta>cap*3||!v.Over&&x.Delta!=0)return false;
+                x.Delta< -cap||x.Delta>cap*(p.Size-1)||!v.Over&&x.Delta!=0)return false;
+            // Check arithmetic only after bounding every remote value. A
+            // poker winner can collect all entries, not just their own cap.
+            if(Kind==2){
+                if(!v.Over&&v.Pot+v.Seats.Sum(x=>x.Stack)!=p.People.Sum(x=>x.Budget))return false;
+                if(v.Over&&p.Round!=lastPaid){
+                    if(v.Pot!=v.Seats.Sum(x=>x.Bet))return false;
+                    for(int i=0;i<p.Size;i++){
+                        var seat=v.Seats[i];
+                        if(seat.Bet>People[i].Budget||seat.Stack!=People[i].Budget+seat.Delta||
+                            seat.Delta< -seat.Bet||seat.Delta>seat.Bet*(p.Size-1))return false;
+                    }
+                }
+            }
             // Avoid handing an inconsistent remote board to the local rank
             // evaluator. A landlord's exposed bottom cards are intentionally
             // also in a hand, so that game has a separate check.
@@ -330,7 +345,7 @@ namespace LaoWuCat
             long change=own.Delta;
             long downside=Kind==3?4*own.Bet:own.Bet;
             if(v.Over&&p.Round!=lastPaid&&(approved<=0||own.Bet>approved||change< -Math.Min(downside,approved)||
-                change>own.Bet*(Kind==2?p.Size-1:Kind==1?2:Kind==3?4:1)||
+                change>(Kind==1?own.Bet*3/2:own.Bet*(Kind==2?p.Size-1:Kind==3?4:1))||
                 Kind!=1&&v.Seats.Sum(x=>x.Delta)!=0))return false;
             return true;
         }

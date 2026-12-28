@@ -48,6 +48,7 @@ namespace LaoWuCat
         {
             if(host.Closed)return;
             if(RpsLive){host.Open(5,3);return;}
+            if(GamesBlocked)return;
             if(CardSeated){OpenCards();CardToast("请先离开牌桌");return;}
             if(HasInvitation||ArenaLive||Updating||choosingUpdate){
                 Toast(HasInvitation?"请先处理好友邀请":ArenaLive?"请先离开当前房间":"更新完成后再练习");return;
@@ -80,7 +81,7 @@ namespace LaoWuCat
             bool terminal=!RpsLive;
             if(terminal&&!rpsRecorded){
                 rpsRecorded=true;
-                if(d.Phase==RpsPhase.Finished&&!d.Practice){s.RecordRps(d.Outcome);host.Save();}
+                if(d.Phase==RpsPhase.Finished&&!d.Practice){s.RecordRps(d.Outcome);host.Save();resultDelivery.Restart();}
                 RefreshPresence();
                 if(!ViewingArena||sub==1)popups.Message(d.Phase==RpsPhase.Closed?
                     "猜拳已断开，本局不计战绩。":"猜拳结束  ·  "+d.Mine+" 比 "+d.Theirs+"  ·  "+RpsResult(d.Outcome));

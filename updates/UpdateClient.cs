@@ -26,11 +26,13 @@ namespace LaoWuCat
         public string NoticeTitle { get; private set; }
         public string NoticeBody { get; private set; }
         public bool HasUpdate { get; private set; }
+        public bool IsRequired { get; private set; }
         public bool HasNotice { get { return NoticeId.Length > 0; } }
         public string ReleaseId { get; private set; }
         public string Sha256 { get; private set; }
         public DateTime PublishedUtc { get; private set; }
         internal string FeedUrl { get; private set; }
+        internal bool PublishedRequired { get; private set; }
         internal long AtlasOffset { get; private set; }
         internal long AtlasSize { get; private set; }
         internal string AtlasSha256 { get; private set; }
@@ -39,7 +41,11 @@ namespace LaoWuCat
         internal long ChangeBytes { get { return SizeBytes-AtlasSize; } }
         internal string FileName { get { return Protocol.PackageName(Version); } }
 
-        internal UpdateInfo(SignedPayload payload)
+        internal UpdateInfo(SignedPayload payload) : this(payload, false) { }
+
+        // A package descriptor alone cannot opt in. The subscription reader
+        // verifies the embedded channel as well as the signed feed.
+        internal UpdateInfo(SignedPayload payload, bool builtIn)
         {
             FeedUrl = payload.Url;
             if (FeedUrl == Protocol.PublicFeed) {
@@ -58,6 +64,9 @@ namespace LaoWuCat
             NoticeBody = payload.NoticeBody ?? "";
             PublishedUtc = new DateTime(payload.Issued, DateTimeKind.Utc);
             HasUpdate = Version.Length > 0 && new System.Version(Version) > new System.Version(UpdateClient.CurrentVersion);
+            PublishedRequired = payload.Required;
+            IsRequired = HasUpdate && builtIn && PublishedRequired &&
+                payload.Kind == Protocol.FeedKind && FeedUrl == Protocol.PublicFeed;
             ReleaseId = Version.Length == 0 ? "" : Version + "-" + Sha256.Substring(0, 12);
         }
     }
@@ -76,6 +85,7 @@ namespace LaoWuCat
         public string Version { get; set; }
         public long Size { get; set; }
         // Optional in v1. Older clients ignore these fields and verify the full file.
+        public bool Required { get; set; }
         public long AtlasOffset { get; set; }
         public long AtlasSize { get; set; }
         public string AtlasSha256 { get; set; }
@@ -182,6 +192,8 @@ namespace LaoWuCat
                 throw new InvalidDataException("发布文件与当前更新源不匹配。");
             if (value.Issued < new DateTime(2020, 1, 1).Ticks || value.Issued > DateTime.UtcNow.AddDays(1).Ticks)
                 throw new InvalidDataException("发布时间异常，请核对系统日期。");
+            if (value.Required && (kind != FeedKind || value.Url != PublicFeed || String.IsNullOrEmpty(value.Version)))
+                throw new InvalidDataException("仅官方更新源的安装包可以设为必须更新。");
             if (kind == SourceKind) return;
             if (String.IsNullOrEmpty(value.Version))
             {
@@ -309,6 +321,8 @@ namespace LaoWuCat
         {
             if (next.Issued < previous.Issued)
                 throw new InvalidDataException("服务器返回了较早的清单，请刷新托管缓存后再试。");
+            if (next.Issued == previous.Issued && previous.Required != next.Required)
+                throw new InvalidDataException("更新要求有变，请发布签发时间更晚的清单。");
             if (String.IsNullOrEmpty(previous.Version)) return;
             if (String.IsNullOrEmpty(next.Version) || new Version(next.Version) < new Version(previous.Version))
                 throw new InvalidDataException("清单中的版本已回退。发布公告时请保留现有安装包。");
@@ -396,6 +410,19 @@ namespace LaoWuCat
             catch (FileNotFoundException) { return null; }
         }
 
+        private static UpdateInfo FromVerifiedFeed(SignedPayload value)
+        {
+            // Importing the same signed URL must work for early subscribers.
+            // An import alone cannot grant this capability to another build.
+            bool builtIn = false;
+            if (value.Required && value.Url == Protocol.PublicFeed)
+            {
+                try { builtIn = LoadSource(false) == Protocol.PublicFeed; }
+                catch (InvalidDataException) { } // Invalid embedded channel: ordinary update only.
+            }
+            return new UpdateInfo(value, builtIn);
+        }
+
         // An offline read never initiates a request, and never returns unverified text.
         public static UpdateInfo ReadCached()
         {
@@ -406,7 +433,7 @@ namespace LaoWuCat
                     string source = LoadSource(true);
                     if (source.Length == 0) return null;
                     var value = ReadCacheFile(source);
-                    return value == null ? null : new UpdateInfo(value);
+                    return value == null ? null : FromVerifiedFeed(value);
                 }
                 catch (Exception) { return null; }
             }
@@ -706,11 +733,11 @@ namespace LaoWuCat
                 if (previous != null)
                 {
                     Protocol.RejectRollback(previous, feed);
-                    if (previous.Issued == feed.Issued) return new UpdateInfo(previous);
+                    if (previous.Issued == feed.Issued) return FromVerifiedFeed(previous);
                 }
                 Protocol.WriteAtomic(cache, bytes);
+                return FromVerifiedFeed(feed);
             }
-            return new UpdateInfo(feed);
         }
 
         internal static void VerifyPackage(Stream stream, UpdateInfo info)

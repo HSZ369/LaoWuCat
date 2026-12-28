@@ -18,9 +18,11 @@ namespace LaoWuCat
             internal readonly CardWire[] Clients;
             internal CardRoom Owner {get{return Rooms[0];}}
             readonly string title;
+            readonly long startingCoins;
             internal CardRoomBench(int kind,int unit,int size)
             {
                 title=CardRules.Names[kind]+" / "+unit;
+                startingCoins=Math.Max(700000L,2L*(CardRules.Limit(kind,unit,size)+CardRules.Fee(unit)));
                 Rooms=new CardRoom[size];States=new PetState[size];Saves=new int[size];Clients=new CardWire[size];
                 var peers=new LanPlayer[size];
                 try{
@@ -28,7 +30,7 @@ namespace LaoWuCat
                     for(int i=0;i<size;i++){
                         int slot=i;
                         var p=peers[i]=PresenceCard("朋友"+i);
-                        p.Id=Convert.ToBase64String(Enumerable.Repeat((byte)(i+1),18).ToArray());p.Total=700000+slot;
+                        p.Id=Convert.ToBase64String(Enumerable.Repeat((byte)(i+1),18).ToArray());p.Total=startingCoins+slot;
                         var s=States[i]=new PetState{Nickname=p.Name,Skin=p.Skin,Total=p.Total,Today=p.Today};
                         Rooms[i]=new CardRoom(s,()=>Saves[slot]++,i==0,kind,unit,i==0?size:CardRules.Max(kind));
                     }
@@ -138,6 +140,12 @@ namespace LaoWuCat
                     var actor=Rooms.Single(r=>r.Me==game.Turn);
                     if(!actor.Hosting)remote++;
                     var action=afterAllIn==null?game.Bot(actor.Me):new CardMove(steps==1?"allin":afterAllIn);
+                    if(steps==1&&afterAllIn=="call"&&Owner.Unit==CardRules.TopUnit){
+                        Check(!actor.Hosting&&actor.View.Actions.Any(a=>a.Id=="raise"&&a.Max==4000000),"guest sees full raise range");
+                        Check(!actor.Act(new CardMove("raise",4000001))&&!actor.Act(new CardMove("raise",long.MaxValue))&&
+                            !actor.Pending,"oversized bets do not enter the send queue");
+                        action=new CardMove("raise",4000000);
+                    }
                     var previous=Owner.View;
                     Check(action!=null&&actor.View.Actions.Any(a=>a.Id==action.Id)&&actor.Act(action),
                         title+" legal seat action "+actor.Me+" "+(action==null?"?":action.Id));
@@ -150,7 +158,7 @@ namespace LaoWuCat
                 for(int i=0;i<Rooms.Length;i++){
                     var r=Rooms[i];var s=States[i];
                     long delta=r.Unit==0?0:r.View.Seats[r.Me].Delta;
-                    Check(s.CardNet==before[i]+delta-r.Fee&&s.CardFees==number*r.Fee&&s.Total==700000+i&&s.CardCoins==s.Total+s.CardNet&&
+                    Check(s.CardNet==before[i]+delta-r.Fee&&s.CardFees==number*r.Fee&&s.Total==startingCoins+i&&s.CardCoins==s.Total+s.CardNet&&
                         s.CardWins==wins[i]+(delta>0?1:0)&&s.CardRounds==(r.Unit==0?0:number)&&
                         (r.Unit==0||Saves[i]>=number),"single correct settlement, typing unchanged: "+title+" seat "+r.Me);
                 }
@@ -200,6 +208,16 @@ namespace LaoWuCat
                 Check(high.Owner.View.Seats .Max(s=>s.Stack)>200000,"Texas winner collects more than entry limit");
                 high.Play(2,"call");
                 Check(high.Owner.View.Seats.Sum(s=>s.Stack)==800000,"four full entries settle consistently");
+            }
+            foreach(int kind in new[]{0,1,3})
+                using(var top=new CardRoomBench(kind,CardRules.TopUnit,CardRules.Max(kind)))top.Play(1,null,true);
+            using(var top=new CardRoomBench(2,CardRules.TopUnit,4)){
+                top.Play(1,"call",true);
+                var v=top.Owner.View;
+                Check(v.Pot==16000000&&v.Seats.Sum(s=>s.Stack)==v.Pot&&v.Seats.Sum(s=>s.Delta)==0&&
+                    top.States.Sum(s=>s.CardNet)==-200000,"four maximum entries, only four fees leave the table");
+                top.Play(2,"fold",true);
+                Check(top.Owner.View.Seats.Max(s=>s.Stack)>4000000,"maximum-entry winner receives the blinds");
             }
             CardRoomInterruptions();
             Console.WriteLine("PASS ready, cancellation, four full table types, rematches, friendly play and both disconnect directions");

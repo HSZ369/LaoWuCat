@@ -32,7 +32,7 @@ namespace LaoWuCat
         {
             L(body,"桌宠设置",1,6,20,Ink,true);
             B(body,254,1,149,38,"版本与公告  ›",()=>Navigate(4,1),Mint,Ink,13,13);
-            var list=Scroll(body,52,455,1176);
+            var list=Scroll(body,52,455,1195);
             Box(list,0,0,396,156,White,17);
             L(list,"桌宠大小",15,13,14,Ink,true);
             var caption=L(list,s.Size+" px",103,14,13,Green,true);
@@ -61,15 +61,15 @@ namespace LaoWuCat
                 if(!s.AutoCheck)popups.HideRelease();
                 if(s.AutoCheck&&UpdateClient.IsConfigured)CheckNews(false);
             },UpdateClient.IsConfigured?"启动时检查，运行期间每 "+Host.CheckMinutes+" 分钟检查一次":"配置作者订阅后可自动接收新消息");
-            Setting(list,733,"公告和版本通知",s.NewsAlert,delegate{s.NewsAlert=!s.NewsAlert;if(!s.NewsAlert)popups.HideRelease();});
-            Setting(list,788,"局域网榜单提醒",s.RankPopups,ToggleRankReminders,"上线后每天 09:30、12:00、18:25 弹出敲键榜");
-            Setting(list,861,"好友消息弹窗",s.ChatPopups,ToggleChatAlerts,"关闭后继续收消息，小窗顶部仍显示未读数");
-            Setting(list,934,"弹窗显示消息内容",s.ChatPreview,ToggleChatPreview,"默认只显示好友昵称和未读数，点击回复查看内容");
-            B(list,0,1013,193,45,"找回猫咪",delegate{host.Home();Toast("猫咪已回到屏幕右下方");},Mint,Ink);
-            B(list,202,1013,194,45,"退出桌宠",host.Quit,"#FDE8E0",Alert);
-            Paragraph(list,"隐藏小窗后，单击系统托盘图标或双击猫咪即可重新打开。存档保留在本机，卸载和覆盖更新都会保留。",6,1074,380,12);
-            L(list,"不保存按键内容。局域网上线时会共享日、周和累计次数。",6,1117,12,Sub);
-            L(list,"老吴的猫  v"+UpdateClient.CurrentVersion,4,1145,11,Sub,false,390,true);
+            Setting(list,733,"公告和版本通知",s.NewsAlert,delegate{s.NewsAlert=!s.NewsAlert;if(!s.NewsAlert)popups.HideRelease();},"常规通知可关闭，已核验的必需更新仍会提示");
+            Setting(list,807,"局域网榜单提醒",s.RankPopups,ToggleRankReminders,"上线后每天 09:30、12:00、18:25 弹出敲键榜");
+            Setting(list,880,"好友消息弹窗",s.ChatPopups,ToggleChatAlerts,"关闭后继续收消息，小窗顶部仍显示未读数");
+            Setting(list,953,"弹窗显示消息内容",s.ChatPreview,ToggleChatPreview,"默认只显示好友昵称和未读数，点击回复查看内容");
+            B(list,0,1032,193,45,"找回猫咪",delegate{host.Home();Toast("猫咪已回到屏幕右下方");},Mint,Ink);
+            B(list,202,1032,194,45,"退出桌宠",host.Quit,"#FDE8E0",Alert);
+            Paragraph(list,"隐藏小窗后，单击系统托盘图标或双击猫咪即可重新打开。存档保留在本机，卸载和覆盖更新都会保留。",6,1093,380,12);
+            L(list,"不保存按键内容。局域网上线时会共享日、周和累计次数。",6,1136,12,Sub);
+            L(list,"老吴的猫  v"+UpdateClient.CurrentVersion,4,1164,11,Sub,false,390,true);
         }
 
         UpdateInfo news;
@@ -97,9 +97,10 @@ namespace LaoWuCat
             if(!news.HasUpdate)s.NextUpdateReminderUtc=0;
             else if(s.AnnouncedRelease!=news.ReleaseId||s.NextUpdateReminderUtc<=DateTime.UtcNow.Ticks)
                 s.NextUpdateReminderUtc=NextReminder(DateTime.UtcNow);
-            s.LastNotice=s.AnnouncedNotice=news.NoticeId;s.LastRelease=s.AnnouncedRelease=news.ReleaseId;host.Save();
+            if(!RequiredLocked)s.LastNotice=s.AnnouncedNotice=news.NoticeId;
+            s.LastRelease=s.AnnouncedRelease=news.ReleaseId;host.Save();
         }
-        bool SeeingNews {get{return page==4&&sub==1&&!s.Mini&&IsVisible&&WindowState!=WindowState.Minimized;}}
+        bool SeeingNews {get{return RequiredLocked||page==4&&sub==1&&!s.Mini&&IsVisible&&WindowState!=WindowState.Minimized;}}
         void NewsPage()
         {
             IconButton(body,0,0,38,"back","返回设置",()=>Navigate(4),White);
@@ -121,6 +122,7 @@ namespace LaoWuCat
                 B(list,198,79,177,38,"更换订阅文件",ImportSource,White,Ink).IsEnabled=!checking&&!Updating;
                 if(imported)B(list,14,128,168,33,"恢复默认订阅",delegate{
                     Ask("恢复默认订阅","这会移除手动导入的订阅。若安装包没有内置订阅，软件将停止联网检查。","恢复默认",delegate{
+                        if(GamesBlocked||checking||Updating||choosingUpdate||host.Closed)return;
                         try{UpdateClient.RestoreDefaultSource();RefreshFeed();}catch(Exception ex){Toast(ex.Message);}
                     });
                 },White,Green,11,12).IsEnabled=!checking&&!Updating;
@@ -199,13 +201,21 @@ namespace LaoWuCat
         }
         void ImportSource()
         {
-            var pick=new Microsoft.Win32.OpenFileDialog{Title="选择作者签名的订阅文件",Filter="老吴的猫作者订阅|*.lwsource",CheckFileExists=true};
-            if(pick.ShowDialog(this)!=true)return;
-            try{UpdateClient.ImportSource(pick.FileName);RefreshFeed();}catch(Exception ex){netMessage=ex.Message;Build();}
+            if(GamesBlocked||checking||Updating||choosingUpdate||host.Closed)return;
+            string selected=null;
+            choosingUpdate=true;
+            try{
+                var pick=new Microsoft.Win32.OpenFileDialog{Title="选择作者签名的订阅文件",Filter="老吴的猫作者订阅|*.lwsource",CheckFileExists=true};
+                if(pick.ShowDialog(this)==true)selected=pick.FileName;
+            }catch(Exception){Toast("无法打开订阅文件，请重试。");}
+            finally{choosingUpdate=false;SyncRequired();}
+            if(selected==null||GamesBlocked||host.Closed)return;
+            try{UpdateClient.ImportSource(selected);RefreshFeed();}catch(Exception ex){netMessage=ex.Message;Build();}
         }
         void RefreshFeed(){
             popups.HideRelease();checkedSubscription=false;
-            news=UpdateClient.ReadCached();updateMessage="";updateFailed=false;netMessage="";Build();
+            news=UpdateClient.ReadCached();updateMessage="";updateFailed=false;netMessage="";
+            if(!SyncRequired())Build();
             if(UpdateClient.IsConfigured)CheckNews(true);
         }
         public async void CheckNews(bool manual)
@@ -215,7 +225,7 @@ namespace LaoWuCat
             try{
                 var next=await UpdateClient.CheckAsync(stop.Token);
                 if(stop.IsCancellationRequested)return;
-                if(news==null||news.ReleaseId!=next.ReleaseId){popups.HideRelease();updateMessage="";updateFailed=false;}
+                if(news==null||news.ReleaseId!=next.ReleaseId||news.IsRequired!=next.IsRequired){popups.HideRelease();updateMessage="";updateFailed=false;}
                 news=next;checkedSubscription=true;
                 netMessage=DateTime.Now.ToString("HH:mm")+(news.HasUpdate?"  有新版本可用":"  当前已是最新版本");
                 if(SeeingNews)MarkRead();
@@ -229,8 +239,10 @@ namespace LaoWuCat
                 if(news==null||!news.HasUpdate)netMessage+=" 若一直无法联网，也可以使用作者提供的新版安装包覆盖升级，保留本机存档。";}
             finally{
                 checking=false;
-                if(!host.Closed&&SeeingNews)Build(true);else if(!host.Closed&&Unread&&IsVisible)FromPet();
-                RemindUpdate(DateTime.UtcNow);
+                if(!host.Closed){
+                    RemindUpdate(DateTime.UtcNow);
+                    if(SeeingNews)Build(true);else if(Unread&&IsVisible)FromPet();
+                }
             }
         }
         void CancelDownload()
@@ -305,8 +317,9 @@ namespace LaoWuCat
                         var latest=await UpdateClient.RefreshRetryAsync(news,request.Token);
                         request.Token.ThrowIfCancellationRequested();
                         if(host.Closed)return;
-                        bool newer=latest.ReleaseId!=news.ReleaseId;
+                        bool newer=latest.ReleaseId!=news.ReleaseId||latest.IsRequired!=news.IsRequired;
                         news=latest;
+                        if(RequiredLocked!=RequiredPending)return;
                         if(newer){
                             updateMessage="发现更新的版本，请确认后点击「立即更新」。";
                             netMessage="已刷新到 v"+news.Version+"。";
@@ -360,7 +373,8 @@ namespace LaoWuCat
                     if(!host.Closed&&!stop.IsCancellationRequested){
                         // Recheck the current preference in case the user signed
                         // out while the worker was preparing the update.
-                        if(resumeLobby)ConnectLobby();
+                        SyncRequired();
+                        if(resumeLobby&&!RequiredLocked)ConnectLobby();
                         if(SeeingNews)Build(true);
                     }
                 }

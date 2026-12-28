@@ -50,18 +50,28 @@ namespace LaoWuCat
             Art.Dot(d,0,0,13,13,null,Cream,1.4);
             PawPrint(d,0,0,.65,Cream);d.Pop();
         }
-        static void CardPaint(DrawingContext d,int id,bool selected)
+        static void CardPaint(DrawingContext d,int id,bool selected,bool compact)
         {
             Art.Box(d,1,3,62,84,8,"#311B332D");
             Art.Box(d,1,1,62,84,7.8,selected?"#FFE6A3":"#FFFEF9",selected?"#FFAA36":"#CBD8CF",selected?2.8:1.3);
             if(id<0){
-                Art.Box(d,4,4,56,78,6,"#376E67");
+                Art.Box(d,4,4,56,78,6,"#184563");
                 Art.Box(d,7,7,50,72,4,null,"#94DDC1",1.4);
-                Art.Shape(d,"M8 43 L32 10 56 43 32 76Z","#367966","#B3E0CC",1.2);
+                Art.Shape(d,"M8 43 L32 10 56 43 32 76Z","#246188","#B3E0CC",1.2);
                 PawPrint(d,32,43,1,Cream);return;
             }
             int suit=id%4;
             string ink=(id==53||id!=52&&(suit==1||suit==2))?"#D6403A":"#193949";
+            if(compact){
+                if(id>=52){
+                    CardLetter(d,id==52?"小":"大",32,24,29,ink);CardLetter(d,"王",32,59,29,ink);
+                }else{
+                    CardLetter(d,CardGame.Face(id),32,25,id/4==8?36:39,ink);
+                    Pip(d,suit,32,62,25,ink);
+                }
+                if(selected)Art.Shape(d,"M5 9 L5 3 19 3 5 17Z","#AC5715");
+                return;
+            }
             if(id>=52){
                 CardLetter(d,id==52?"小":"大",15,17,18,ink);CardLetter(d,"王",15,37,18,ink);
                 Art.Place(d,23,38,.36);Art.Logo(d);d.Pop();
@@ -79,7 +89,7 @@ namespace LaoWuCat
         }
         static Artwork PlayingCard(Canvas c,int id,double x,double y,double w,bool selected=false,double angle=0)
         {
-            var image=A(c,new Artwork(w,w*1.375,64,88,d=>CardPaint(d,id,selected)),x,y);
+            var image=A(c,new Artwork(w,w*1.375,64,88,d=>CardPaint(d,id,selected,w<44)),x,y);
             if(angle!=0){image.RenderTransformOrigin=new Point(.5,.88);image.RenderTransform=new RotateTransform(angle);}
             return image;
         }

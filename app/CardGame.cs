@@ -60,8 +60,8 @@ namespace LaoWuCat
         int cursor;
         protected CardGame(int unit,long[] risk,int button,int seed,bool jokers)
         {
-            if(risk==null||risk.Length<2||risk.Length>4||unit<1||unit>10000||
-               risk.Any(r=>r<1||r>10000000)||button<0||button>=risk.Length)throw new ArgumentException("牌桌配置有误");
+            if(risk==null||risk.Length<2||risk.Length>4||unit<1||unit>CardRules.TopUnit||
+               risk.Any(r=>r<1||r>CardRules.MaxStake)||button<0||button>=risk.Length)throw new ArgumentException("牌桌配置有误");
             N=risk.Length;Unit=unit;Button=button;Risk=(long[])risk.Clone();
             Delta=new long[N];Bets=new long[N];Hands=Enumerable.Range(0,N).Select(i=>new List<int>()).ToArray();
             Labels=Enumerable.Repeat("",N).ToArray();

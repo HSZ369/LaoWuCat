@@ -5,6 +5,28 @@ namespace LaoWuCat
 {
     partial class Desk
     {
+        void ShowCardGift842()
+        {
+            var c=Dialog("棋牌升级礼",325);
+            Chip(c,134,17,64,"8.4.2",Mint,Green);
+            CardFeltGift(c);
+            L(c,"已存入你的棋牌钱包，可以直接开局。",14,196,14,Ink,true,364,true);
+            L(c,"奖励单独记账，不增加敲键次数和抽奖券。",14,224,12,Sub,false,364,true);
+            B(c,20,266,116,41,"知道了",Dismiss,Soft,Green,12,14);
+            B(c,145,266,227,41,"去看新牌桌",delegate{Dismiss();OpenCards();});
+            s.CardGift842Seen=true;
+            host.Save();
+            if(!host.Data.Failed)host.Save();
+        }
+        void CardFeltGift(System.Windows.Controls.Canvas c)
+        {
+            var box=Box(c,20,58,352,122,Felt,17);
+            box.Background=Art.Fade("#103F37","#247F64",17);
+            L(c,"本次更新赠送棋牌币",39,77,13,Sea,true);
+            CardCoin(c,38,112,33);
+            Num(c,"+"+F(PetState.CardGift842Amount),79,106,25,Gold);
+            CardFan(c,2,251,73,.96);
+        }
         string[] compensation;
         internal void QueueCompensation(string[] ids)
         {
@@ -15,8 +37,13 @@ namespace LaoWuCat
         // normal home view, without covering chat, an invitation or a match.
         internal void ShowCompensation()
         {
-            if(compensation==null||!IsVisible||s.Mini||page!=0||modal||host.Closed||HasInvitation||
+            if(!IsVisible||s.Mini||page!=0||modal||host.Closed||HasInvitation||CardSeated||GamesBlocked||
                 Updating||ArenaLive||WindowState==System.Windows.WindowState.Minimized)return;
+            if(s.CardGift842&&!s.CardGift842Seen){
+                ShowCardGift842();
+                return;
+            }
+            if(compensation==null)return;
             var ids=compensation;compensation=null;
             var c=Dialog("联机修复补偿",405);
             Chip(c,159,17,63,"8.3.2",Mint,Green);

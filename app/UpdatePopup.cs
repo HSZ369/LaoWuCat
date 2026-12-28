@@ -53,6 +53,7 @@ namespace LaoWuCat
         }
         internal void RemindUpdate(DateTime utc)
         {
+            if(SyncRequired())return;
             var info=news;
             if(host.Closed||stop.IsCancellationRequested||!checkedSubscription||info==null)return;
             if(!info.HasUpdate){

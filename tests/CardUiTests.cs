@@ -88,8 +88,8 @@ namespace LaoWuCat
                     Click(p,"棋牌");p.StaticTable();
                     Check(t==p.TestTable&&t.Playing&&p.TestCardWindow==w,"重开按钮保留本局 "+k);
                     long pre=a.S.CardCoins;
-                    a.OnKey();total++;Check(a.S.CardCoins==pre+1&&a.S.Total==total,"局中来键");
-                    pre++;
+                    a.OnKey();total++;Check(a.S.CardCoins==pre+20&&a.S.Total==total,"局中来键");
+                    pre+=20;
                     long priorTickets=a.S.Tickets;
                     p.CardTestView("opening"+k);
                     bool picked=false,snap=false;
@@ -125,7 +125,7 @@ namespace LaoWuCat
                     Check(a.S.CardRounds==k+1&&p.TestTable==null,"离开不结算");
                     Click(w,"返回");
                 }
-                a.S.Total=0;a.S.CardNet=0;
+                a.S.Total=0;a.S.CardNet=0;a.S.CardTypingBonus=0;
                 Click(w,"斗地主");Click(w,"100 币");p.CardTestView("low");
                 Check(!Elements<Button>(w).First(b=>AutomationProperties.GetName(b)=="和 AI 玩").IsEnabled,"余额不足");
                 Click(w,"友谊局");Click(w,"和 AI 玩");
@@ -133,7 +133,7 @@ namespace LaoWuCat
                 Check(!free.Playing&&a.S.CardRounds==4&&a.S.CardCoins==0,"友谊赛零余额");
                 p.TestLeave();Click(w,"关闭棋牌小窗");Check(!w.IsVisible,"关闭");
                 p.Navigate(5);p.DeskTestShot("card-arena");Click(p,"棋牌小窗");Check(w.IsVisible,"对战入口");
-                Console.WriteLine("PASS compact window, all four games, balances, 1:1 key credits, no double payments, repeated tables, free mode and snapshots");
+                Console.WriteLine("PASS compact window, all four games, balances, 20:1 new key credits, no double payments, repeated tables, free mode and snapshots");
             }finally{a.Cleanup();}
         }
         internal static void CardInviteTests()

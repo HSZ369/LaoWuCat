@@ -71,7 +71,9 @@ namespace LaoWuCat
             if(!d.Active)B(body,0,455,W,45,"回到对战大厅",BackToArena);
             else{
                 B(body,0,455,126,45,d.IsPractice?"结束对练":"离开房间",BackToArena,White,Ink);
-                B(body,138,455,266,45,d.Ready?"等待好友同意…":"再来一局",d.Accept,Ink,White,13,14).IsEnabled=!d.Ready;
+                B(body,138,455,266,45,d.Ready?"等待好友同意…":"再来一局",delegate{
+                    if(!GamesBlocked&&room==d)d.Accept();
+                },Ink,White,13,14).IsEnabled=!GamesBlocked&&!d.Ready;
             }
         }
     }
