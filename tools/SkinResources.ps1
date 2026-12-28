@@ -7,10 +7,18 @@ $skins=[ordered]@{
     apricot=10; tux=10; curl=12; selkirk=12
     matcha=24; taro=16; berry=54; pudding=40
     qinghua=12; maple=12; ink=12; sun=12; round=12
+    somali=14; chart=14; khao=14; orient=14
+    burm=14; toyger=14; birman=14; laperm=14
+    panda=14; ginkgo=14; fern=14; crane=14
+    lagoon=14; reef=14; whale=14; nacre=14
+    melon=14; yuzu=14; mintchip=14; pitaya=14
+    ruby=14; frost=14; volta=14; circuit=14
 }
-# Preserve the original PNG atlas and full alpha resolution. Budget the
-# other 13 packed textures to fit the 8 MiB patch cap of older clients.
-$normalQuality=91
+# Keep the original 34-resource block unchanged for in-app patching.
+# Full-size packed sheets keep antialiased coverage on the original grid.
+# Give additional bits to very fine stripes and strongly coloured fur.
+$normalQuality=60
+$qualityMap=@{ qinghua=75; round=71; circuit=67; melon=67; ruby=67; toyger=67; volta=67; sun=67 }
 $files=Get-ChildItem -Path 'assets\original','assets\breeds' -File -Filter '*.png'
 foreach($file in $files){
     if(!$skins.Contains($file.BaseName)){"/resource:$($file.FullName),$($file.Name)"}
@@ -33,7 +41,7 @@ foreach($key in $skins.Keys){
             }
         }
         $floor=$skins[$key]
-        $quality=if($key -eq 'round'){94}else{$normalQuality}
+        $quality=if($qualityMap.ContainsKey($key)){$qualityMap[$key]}else{$normalQuality}
         $hash=(Get-FileHash -LiteralPath $inputPath).Hash.Substring(0,24)
         $packed=Join-Path $dir "$key-$hash-$quality-$floor.lwskin"
         if(!(Test-Path -LiteralPath $packed)){

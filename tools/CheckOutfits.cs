@@ -218,12 +218,13 @@ static class CheckOutfits
         var free=all["round"];
         var drawCats=((Array)catalog.GetField("DrawCats").GetValue(null)).Cast<object>().Select(ItemId).ToArray();
         var gifts=((Array)catalog.GetField("Gifts").GetValue(null)).Cast<object>().Select(ItemId).ToArray();
-        if(all.Count!=379||cats.Length!=43||ItemId(cats.GetValue(42))!="round"||
+        bool expanded=app.GetName().Version>=new Version(8,3,3);
+        if(all.Count!=(expanded?643:379)||cats.Length!=(expanded?67:43)||ItemId(cats.GetValue(42))!="round"||
             (int)Field(free,"Group")!=0||(int)Field(free,"Number")!=42||(bool)Field(free,"IsNewCat")||
             (int)free.GetType().GetProperty("Rank").GetValue(free,null)!=0||
             !(bool)free.GetType().GetProperty("IsFreeSkin").GetValue(free,null))
             throw new Exception("Missing free ordinary 43rd cat");
-        if(drawCats.Length!=42||!cats.Cast<object>().Take(42).Select(ItemId).SequenceEqual(drawCats)||
+        if(drawCats.Length!=cats.Length-1||!cats.Cast<object>().Select(ItemId).Where(i=>i!="round").SequenceEqual(drawCats)||
             !pool.Cast<object>().Where(i=>(int)Field(i,"Group")==0).Select(ItemId).SequenceEqual(drawCats)||
             gifts.Length!=36||!new HashSet<string>(pool.Cast<object>().Select(ItemId).Concat(gifts))
                 .SetEquals(all.Keys.Where(id=>id!="round")))
@@ -252,8 +253,8 @@ static class CheckOutfits
             if(prizes.Length!=10)throw new Exception("Unexpected ticket balance in release draw test");
             foreach(var item in prizes)seen.Add(ItemId(item));
         }
-        if(!seen.SetEquals(drawCats)||stock["round"]!=4)throw new Exception("Real lottery does not match its 42 advertised cats");
-        Console.WriteLine("PASS 43 cats, 300 accessories and 36 gifts; 4000 draws reached exactly 42 cats; round excluded from fusion");
+        if(!seen.SetEquals(drawCats)||stock["round"]!=4)throw new Exception("Real lottery does not match its advertised cats");
+        Console.WriteLine("PASS "+cats.Length+" cats, "+(pool.Length-drawCats.Length)+" accessories and 36 gifts; 4000 draws reached exactly "+drawCats.Length+" cats; round excluded from fusion");
     }
     static void CheckCollector(Assembly app,string oldPath,string oldHash)
     {
@@ -262,9 +263,22 @@ static class CheckOutfits
         bool duel=app.GetName().Version>=new Version(8,1,0);
         bool round=app.GetName().Version>=new Version(8,3,1);
         bool skins=app.GetName().Version.ToString(3)=="8.0.6";
+        bool expanded=app.GetName().Version>=new Version(8,3,3);
         int expectedOld=duel?378:skins?366:246,retainedCount=duel?342:skins?330:210,expectedNew=round?1:duel?0:skins?12:120;
+        if(expanded){expectedOld=379;retainedCount=343;expectedNew=264;}
         if(old.Count!=expectedOld||current.Count!=expectedOld+expectedNew)throw new Exception("Unexpected catalog length");
-        if(round&&!current.Keys.Except(old.Keys).SequenceEqual(new[]{"round"}))throw new Exception("Unexpected new item ID");
+        if(round&&!expanded&&!current.Keys.Except(old.Keys).SequenceEqual(new[]{"round"}))throw new Exception("Unexpected new item ID");
+        if(expanded){
+            var additions=current.Keys.Except(old.Keys).Select(k=>current[k]).ToList();
+            int[][] tiers={new[]{6,6,6,4,2},new[]{19,18,12,6,5}};
+            for(int g=0;g<5;g++){
+                var entries=additions.Where(i=>(int)Field(i,"Group")==g).ToList();
+                int[] counts=Enumerable.Range(0,5).Select(n=>entries.Count(o=>
+                    (int)o.GetType().GetProperty("Rank").GetValue(o,null)==n)).ToArray();
+                Console.WriteLine("New group "+g+" = "+String.Join("/",counts));
+                if(!counts.SequenceEqual(tiers[g==0?0:1]))throw new Exception("Unexpected 8.3.3 rarity split");
+            }
+        }
         foreach(var oldItem in old.Values){
             var entry=current[ItemId(oldItem)];
             foreach(var key in new[]{"Group","Number","Name","At"})
@@ -299,10 +313,11 @@ static class CheckOutfits
         if(rate==100&&Amount(owner,"PriorTicketGap")!=gap)throw new Exception("Incorrect historical ticket gap");
         var retained=(Dictionary<string,int>)Field(owner,"Inventory");
         var badges=(List<string>)Field(owner,"NewItems");
-        int granted=round?1:0;
+        int granted=round&&!expanded?1:0;
         if(badges.Count!=granted||retained.Count!=retainedCount+granted||inventory.Any(p=>retained[p.Key]!=p.Value))
             throw new Exception("Prior inventory or badge changed");
-        if(round)CheckRound(owner,1,true);
+        if(round)CheckRound(owner,expanded?5:1,!expanded);
+        if(expanded&&((int)Field(owner,"Draws")!=0||(int)Field(owner,"Pity")!=8))throw new Exception("Missed pity on upgrade");
         var pool=Activator.CreateInstance(app.GetType("LaoWuCat.Rewards",true),new object[]{owner,new Random(804)});
         var draw=pool.GetType().GetMethod("Draw");
         var missing=new HashSet<string>(current.Keys.Except(old.Keys).Where(id=>id!="round"));
@@ -310,7 +325,7 @@ static class CheckOutfits
         while(missing.Count!=0&&tickets<8000){
             var item=((Array)draw.Invoke(pool,new object[]{1})).GetValue(0);tickets++;
             if((int)Field(item,"Group")==0){
-                if(skins)missing.Remove(ItemId(item));
+                if(skins||expanded)missing.Remove(ItemId(item));
                 continue;
             }
             if(!missing.Remove(ItemId(item)))throw new Exception("Already owned accessory reissued");
@@ -324,12 +339,12 @@ static class CheckOutfits
             throw new Exception("Counts changed on reopen");
         CheckBalance(restored,rate,initial-tickets,9500123%rate,"real collector restart");
         if(round){
-            CheckRound(restored,1,true);
+            CheckRound(restored,expanded?5:1,!expanded);
             ((List<string>)Field(restored,"NewItems")).Remove("round");
             WriteState(app,folder,restored);
             var seen=ReadState(app,folder);
-            CheckRound(seen,1,false);
-            if((int)Field(seen,"Draws")!=0||(int)Field(seen,"Pity")!=8||(string)Field(seen,"Skin")!="sun"||
+            CheckRound(seen,expanded?5:1,false);
+            if((int)Field(seen,"Draws")!=tickets||!Equals(Field(seen,"Pity"),Field(owner,"Pity"))||(string)Field(seen,"Skin")!="sun"||
                 (int)Field(seen,"DuelWins")!=14||(int)Field(seen,"DuelLosses")!=6)
                 throw new Exception("Round changed draws, pity, worn skin or duel history");
             ((Dictionary<string,int>)Field(seen,"Inventory"))["round"]=4;
@@ -358,11 +373,11 @@ static class CheckOutfits
             var sizes=items.Cast<object>().GroupBy(i=>(int)group.GetValue(i)).OrderBy(g=>g.Key).Select(g=>g.Count()).ToArray();
             Console.WriteLine("Client "+app.GetName().Version+" catalog "+string.Join("/",sizes));
             var version=app.GetName().Version.ToString(3);
-            if(!new[]{"8.0.3","8.0.4","8.0.5","8.0.6","8.1.0","8.1.1","8.2.0","8.3.0","8.3.1"}.Contains(version))
+            if(!new[]{"8.0.3","8.0.4","8.0.5","8.0.6","8.1.0","8.1.1","8.2.0","8.3.0","8.3.1","8.3.2","8.3.3"}.Contains(version))
                 throw new Exception("Unexpected release "+version);
-            var expected=version=="8.0.3"?new[]{30,46,40,34,60}:new[]{app.GetName().Version>=new Version(8,0,6)?42:30,76,70,64,90};
+            var expected=version=="8.3.3"?new[]{66,136,130,124,150}:version=="8.0.3"?new[]{30,46,40,34,60}:new[]{app.GetName().Version>=new Version(8,0,6)?42:30,76,70,64,90};
             if(!sizes.SequenceEqual(expected))throw new Exception("Release catalog mismatch");
-            if(version=="8.3.1")CheckFreeCat(app,catalog,cats,items);
+            if(app.GetName().Version>=new Version(8,3,1))CheckFreeCat(app,catalog,cats,items);
             visual=app.GetType("LaoWuCat.CatVisual",true);
             pose=visual.GetMethod("Pose");
             prop=visual.GetMethod("SetProp");

@@ -25,7 +25,7 @@ namespace LaoWuCat
                 .264,.306,.302,.221,.228,.280,
                 .238,.216,.321,.321,.238,.236
             };
-            internal static double Lift(int index){return lifts[index];}
+            internal static double Lift(int index){return index>=Season833.SetStart?HatDrop833.Lift(index-Season833.SetStart):lifts[index];}
 
             const string Edge="#462E3B",Ivory="#FFF7DE",Gold="#FFCF50",DarkGold="#B36425",
                 Berry="#F64765",Shade="#962C50",Jade="#42CC97",Sea="#268E83",Indigo="#344878",

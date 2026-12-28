@@ -25,6 +25,7 @@ namespace LaoWuCat
                 .OrderBy(cat => state.Owns(cat))
                 .ThenByDescending(cat => cat.Rank == 3 || cat.Rank == 2)
                 .ThenByDescending(cat => cat.Rank)
+                .ThenBy(cat => Season833.Latest(cat))
                 .ThenByDescending(cat => cat.Number)
                 .Take(2).Select(cat => cat.Id).ToArray();
         }

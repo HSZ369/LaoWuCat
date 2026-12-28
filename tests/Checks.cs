@@ -30,13 +30,13 @@ namespace LaoWuCat
                 j++;
             }
             Capture(all,"work/cats",1100,110*Catalog.Cats.Length);
-            var sets=new System.Windows.Controls.Primitives.UniformGrid{Columns=6,Rows=5,Background=Art.B(Art.Paper)};
+            var sets=new System.Windows.Controls.Primitives.UniformGrid{Columns=6,Rows=(Catalog.Sets.Length+5)/6,Background=Art.B(Art.Paper)};
             for(int i=0;i<Catalog.Sets.Length;i++){
                 var look=new Outfit{Skin=Catalog.Cats[i%Catalog.Cats.Length].Id};
                 foreach(var part in Catalog.Sets[i])look.Set(part.Group,part.Id);
                 var cat=new CatVisual{Still=true};cat.Dress(look);sets.Children.Add(cat);
             }
-            Capture(sets,"work/themes804",1080,900);
+            Capture(sets,"work/themes804",1080,180*sets.Rows);
             ReviewMotions();
             int rows=(Catalog.Pool.Length-Catalog.DrawCats.Length+11)/12;
             var acc=new System.Windows.Controls.Primitives.UniformGrid{Columns=12,Rows=rows,Background=Art.B(Art.Paper)};
@@ -79,6 +79,7 @@ namespace LaoWuCat
             try{new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};if(args.Contains("demo"))Demo(args.Contains("live-notice"));if(args.Contains("flow"))Walkthrough();if(args.Contains("art"))ReviewSprites();if(args.Contains("native"))NativeInput();if(args.Contains("logic"))Functional();if(args.Contains("ui")||args.Length==0)Panels();
                 if(args.Contains("collection"))Desk.Collection804();
                 if(args.Contains("collection806"))Desk.Collection806();
+                if(args.Contains("collection833"))Desk.Collection833();
                 if(args.Contains("fit"))ReviewFit(false);
                 if(args.Contains("grid"))ReviewFit(true);
                 if(args.Contains("skins"))VerifySkins();

@@ -94,7 +94,17 @@ namespace LaoWuCat
         }
         internal long TicketProgress {get{return Total%TicketCost;}}
         internal long UntilTicket {get{return TicketCost-TicketProgress;}}
-        [ScriptIgnore] public long Tickets {get{return Math.Max(0,StartingTickets+Total/TicketCost-PriorTicketGap-Draws);}}
+        // Draws counts tickets spent from the original typing balance.
+        // A grant is a separate unspent balance, never part of LAN or key totals.
+        public int BonusTickets;
+        [ScriptIgnore] public long Tickets {
+            get{return Math.Max(0,StartingTickets+Total/TicketCost-PriorTicketGap-Draws)+Math.Max(0,BonusTickets);}
+        }
+        internal void SpendTicket()
+        {
+            if(BonusTickets>0)BonusTickets--;
+            else Draws++;
+        }
         public int Qty(string id){int n;return id!=null && Inventory.TryGetValue(id,out n)?Math.Max(0,n):0;}
         public bool HasGift(int n){return n>=0&&n<Catalog.Gifts.Length&&((n<4&&(Gifts&(1<<n))!=0)||Total>=Catalog.Gifts[n].At);}
         public int GiftCount(){return Catalog.Gifts.Count(g=>HasGift(g.Number));}
@@ -157,6 +167,7 @@ namespace LaoWuCat
             if(Recent==null)Recent=new List<string>();
             Recent.RemoveAll(id=>Catalog.Find(id)==null);
             Pity=Math.Max(0,Math.Min(Pity,9));Draws=Math.Max(Draws,0);
+            BonusTickets=Math.Max(0,BonusTickets);
             foreach(var outfit in Looks) outfit.ValidateOutfit(this);
             ValidateOutfit(this);RollDay(DateTime.Today);
         }
@@ -192,7 +203,7 @@ namespace LaoWuCat
     internal static class Catalog
     {
         public static readonly Item[] Gifts,Pool,Cats,DrawCats,AddedCats,RecentCats;
-        public static readonly string[] Themes="抹茶茶会 侦探事务所 橘子汽水 雨天漫步 江南荷塘 沙滩假期 小小画家 糖炒栗子 地铁旅行 水蜜桃园 松林露营 玫瑰花店 红枫剑客 珊瑚潜航 芋泥奶茶 小小消防员 月兔灯会 黑胶舞曲 雪山滑雪 熊猫麻将 蓝莓魔药 银翼骑士 敦煌飞天 蒸汽工坊 云端天使 红绸花轿 水晶棋局 星云观测 龙宫夜宴 凤凰日出".Split(' ');
+        public static readonly string[] Themes=Season833.Merge(0,"抹茶茶会 侦探事务所 橘子汽水 雨天漫步 江南荷塘 沙滩假期 小小画家 糖炒栗子 地铁旅行 水蜜桃园 松林露营 玫瑰花店 红枫剑客 珊瑚潜航 芋泥奶茶 小小消防员 月兔灯会 黑胶舞曲 雪山滑雪 熊猫麻将 蓝莓魔药 银翼骑士 敦煌飞天 蒸汽工坊 云端天使 红绸花轿 水晶棋局 星云观测 龙宫夜宴 凤凰日出".Split(' '));
         public static readonly Item[][] Sets=Themes.Select(t=>new Item[4]).ToArray();
         public static readonly List<Item> All=new List<Item>();
         public static readonly Dictionary<long,Item> At=new Dictionary<long,Item>();
@@ -204,11 +215,13 @@ namespace LaoWuCat
                 var it=new Item(group,n,prefix+n,name,0);All.Add(it);Map.Add(it.Id,it);n++;
             }
             if(themed==null)return;
+            themed=Season833.Merge(group,themed);
             if(themed.Length!=Themes.Length)throw new InvalidOperationException("套装数量不一致");
             // Append per category so an 8.0.3 save always resolves the same IDs.
             // All four pieces of a set share a tier but are collected individually.
             for(int t=0;t<themed.Length;t++,n++){
-                int tier=t<10?0:t<18?1:t<24?2:t<28?3:4;
+                int tier=t>=Season833.SetStart?Season833.Looks[t-Season833.SetStart].Rank:
+                    t<10?0:t<18?1:t<24?2:t<28?3:4;
                 var it=new Item(group,n,prefix+n,themed[t],0,tier,false,t);
                 All.Add(it);Map.Add(it.Id,it);Sets[t][group-1]=it;
             }
@@ -266,6 +279,8 @@ namespace LaoWuCat
             AddCat("sun","金乌曜夜",4,true);
             // Gifted to every profile. No lottery probability or fusion cost.
             AddCat("round","圆头耄耋",0);
+            if(All.Count!=Season833.SkinStart)throw new InvalidOperationException("基础猫咪数量不符");
+            foreach(var skin in Season833.Skins)AddCat(skin.Id,skin.Name,skin.Rank,true);
             Add(1,"h","小豆芽 小王冠 奶油吐司 小黄鸭 草莓贝雷 小熊耳朵 魔法帽 红丝绒结 日式布丁 独角兽 派对帽 海盗船长 粉兔耳 三色团子 荷包蛋 绅士礼帽 圣诞帽 小青蛙 不倒橘子 棒球帽 红蘑菇 天使光圈 竹蜻蜓 恶魔角 睡眠帽 小飞碟 樱花发簪 牛仔帽 "+
                 "竹编斗笠 云朵厨师帽 飞行护目镜 珊瑚鹿角 醒狮帽 奶酪鼠帽 深海水母 果冻章鱼 蜜蜂触角 冰晶皇冠 向日葵草帽 糖果风车 摇滚耳机 云端飞艇 福气锦鲤 泡泡浴帽 白鸽信使 月桂花环",Art.HatDrop804.Names);
             Add(2,"n","樱桃领结 金铃铛 蓝色方巾 海军领 薄荷蝴蝶结 小领带 珍珠项链 三角饭团 幸运四叶草 围巾 星星吊坠 红心吊牌 小鱼干 南瓜铃 彩虹结 柠檬片 可颂面包 蓝宝石 小相机 雪人吊坠 熊猫徽章 太阳花 "+

@@ -248,10 +248,13 @@ namespace LaoWuCat
         }
         int Hello(IPEndPoint target)
         {
-            bool round=me.Skin=="round";
-            seq+=round?2:1;
+            // The earlier receiver discards unknown skin IDs. It sees the
+            // lower-sequence classic card, while current peers keep the
+            // newest sequence regardless of UDP delivery order.
+            bool fallback=me.Skin=="round"||Season833.Latest(Catalog.Find(me.Skin));
+            seq+=fallback?2:1;
             int result=SendCard(target,seq,me.Skin);
-            if(round)SendCard(target,seq-1,"orange");
+            if(fallback)SendCard(target,seq-1,"orange");
             return result;
         }
         int SendCard(IPEndPoint target,long number,string skin)

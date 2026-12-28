@@ -54,8 +54,8 @@ namespace LaoWuCat
                 AwaitDuel(()=>x.Phase==DuelPhase.Fighting&&y.Phase==x.Phase,"auto-play without initial input");
                 Check(x.Me.Power==1000&&y.Me.Power==100&&y.Other.Look.Neck=="n8"&&x.Code=="","snapshot transferred");
                 b.Total=2000000;b.Skin="orange";
-                Check(y.Me.Power==100&&y.Me.Look.Skin=="round"&&x.Other.Look.Skin=="orange"&&
-                    x.Other.Card()==y.Me.Card()&&x.Other.Power==100,"manual-room fallback with a locked round skin and identical seed card");
+                Check(y.Me.Power==100&&y.Me.Look.Skin=="round"&&x.Other.Look.Skin=="round"&&
+                    x.Other.Card()==y.Me.Card()&&x.Other.Power==100,"manual-room real round skin and identical legacy seed card");
                 for(int m=1;m<=2;m++){
                     x.Accept();y.Accept();
                     Check(x.Match==m&&y.Match==m&&!x.Ready&&!x.PeerReady&&x.Won!=y.Won&&x.Won==x.Fight.LeftWon,"opposing seats");
@@ -78,7 +78,7 @@ namespace LaoWuCat
                 Check(a.DuelWins==b.DuelLosses&&a.DuelLosses==b.DuelWins&&a.DuelWins+a.DuelLosses==2,"one record per match");
                 AwaitDuel(()=>x.ElapsedMs==ClipTime(x),"one side finished before disconnect");
                 y.Dispose();AwaitDuel(()=>x.Phase==DuelPhase.Closed&&!x.Active,"disconnect ends room");
-                Check(played==2&&a.Tickets==tickets&&a.Inventory.Count==343&&a.Qty("round")==1&&a.Total==50987123&&a.Pity==0&&a.Draws==0,"interrupted match no penalty");
+                Check(played==2&&a.Tickets==tickets&&a.Inventory.Count==607&&a.Qty("round")==1&&a.Total==50987123&&a.Pity==0&&a.Draws==0,"interrupted match no penalty");
             }
             var folder=Path.GetFullPath("work/duel-"+Guid.NewGuid().ToString("N"));
             var profile=new Profile(folder);

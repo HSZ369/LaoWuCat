@@ -103,6 +103,24 @@ namespace LaoWuCat
             Click(frame,"主题套装");
             Check(Elements<TextBlock>(p.mask).Any(t=>t.Text==Catalog.Themes.Last()&&t.FontSize>16),
                 "gallery follows the selected accessory");
+            Click(p.mask,"按系列");
+            string[] families={"甜味","森林","海岛","城市","岁时","星际","经典"};
+            for(int k=0;k<families.Length;k++){
+                Click(p.mask,families[k]);
+                var titles=Elements<Button>(p.mask).Select(AutomationProperties.GetName)
+                    .Where(x=>x.StartsWith("整套试穿")).ToArray();
+                int start=k==6?0:30+10*k;
+                Check(titles.SequenceEqual(Catalog.Themes.Skip(start).Take(k==6?30:10).Select(t=>"整套试穿"+t)),
+                    "series list "+families[k]);
+                var viewer=Elements<ScrollViewer>(p.mask).Single();
+                viewer.ScrollToBottom();Pump(35);
+                double bottom=viewer.VerticalOffset;
+                Check(bottom>0,"series content scrolls "+families[k]);
+                Click(p.mask,titles.Last());
+                Check(Math.Abs(Elements<ScrollViewer>(p.mask).Single().VerticalOffset-bottom)<1,"keeps series scroll");
+                if(k==5)p.DeskTestShot("sets-astral");
+            }
+            Click(p.mask,"按等级");
             for(int tier=0;tier<Item.Tiers.Length;tier++){
                 Click(p.mask,Item.Tiers[tier]);
                 for(int n=0;n<Catalog.Sets.Length;n++){
@@ -125,7 +143,7 @@ namespace LaoWuCat
             Check(p.mask==null&&p.body.Children.OfType<TextBlock>().Any(t=>t.Text==target.Name)&&!s.Owns(target),
                 "single piece from set opens a locked preview in the wardrobe");
             Check(owned.Count==s.Inventory.Count&&owned.All(x=>s.Qty(x.Key)==x.Value)&&s.Tickets==tickets&&
-                Enumerable.Range(0,5).All(g=>s.Get(g)==worn.Get(g)),"30 set previews leave inventory, tickets and equipment intact");
+                Enumerable.Range(0,5).All(g=>s.Get(g)==worn.Get(g)),"90 set previews leave inventory, tickets and equipment intact");
         }
 
         static Desk.SkinMotion CurrentMotion(Desk p)
@@ -152,15 +170,15 @@ namespace LaoWuCat
                 foreach(string face in new[]{"歪头","眯眼","舔鼻","哈气"})Click(p.mask,"预览"+face);
                 p.DeskTestShot("round-hiss");
                 Click(p.mask,"坐下");
-                for(int group=0;group<3;group++){
-                    Click(p.mask,Desk.Series806[group]);
+                for(int group=0;group<Desk.AllSeries.Length;group++){
+                    Click(p.mask,Desk.AllSeries[group]);
                     foreach(var cat in Catalog.AddedCats.Skip(group*4).Take(4)){
                         Click(p.mask,"预览"+cat.Name);
                         Check(Elements<TextBlock>(p.mask).Any(t=>t.Text==cat.Name&&t.FontSize==19),"hero "+cat.Id);
                         var theme=Elements<Button>(p.mask).Single(b=>AutomationProperties.GetName(b).StartsWith("试搭"));
-                        if(cat.Id=="apricot"||cat.Id=="matcha"||cat.Id=="qinghua"||cat.Id=="sun")p.DeskTestShot("skins-"+cat.Id);
+                        if(cat.Id=="apricot"||cat.Id=="matcha"||cat.Id=="qinghua"||cat.Id=="sun"||cat.Id=="melon"||cat.Id=="panda"||cat.Id=="frost")p.DeskTestShot("skins-"+cat.Id);
                         Click(p.mask,AutomationProperties.GetName(theme));
-                        if(cat.Id=="matcha"||cat.Id=="sun")p.DeskTestShot("skins-themed-"+cat.Id);
+                        if(cat.Id=="matcha"||cat.Id=="sun"||cat.Id=="melon"||cat.Id=="panda"||cat.Id=="frost")p.DeskTestShot("skins-themed-"+cat.Id);
                         Click(p.mask,"查看原貌");
                     }
                 }
@@ -184,7 +202,7 @@ namespace LaoWuCat
                 Click(p.mask,"关闭");Check(!motion.Running&&p.mask==null,"closed preview stops");
                 Check(tickets==s.Tickets&&oldInventory.Count==s.Inventory.Count&&oldInventory.All(v=>s.Qty(v.Key)==v.Value)
                     &&s.NewItems.SequenceEqual(marks)&&s.Recent.SequenceEqual(history)
-                    &&Enumerable.Range(0,5).All(g=>s.Get(g)==before.Get(g)),"12 previews preserve inventory and outfit");
+                    &&Enumerable.Range(0,5).All(g=>s.Get(g)==before.Get(g)),"36 previews preserve inventory and outfit");
                 s.Paused=true;
                 p.Hide();host.Pet.OpenFromTest("new-skins");Pump(90);
                 Check(p.IsVisible&&p.mask!=null,"preview directly from desktop pet");
@@ -195,7 +213,7 @@ namespace LaoWuCat
                     &&s.Skin==before.Skin&&!s.Owns(Catalog.Find("sun")),"locked preview in closet");
                 s.Paused=paused;
                 Click(frame,"新皮肤");Click(p.mask,"去抽奖");
-                Click(frame,"猫咪奖池  ·  42 款  ›");
+                Click(frame,"猫咪奖池  ·  66 款  ›");
                 for(int rank=0;rank<5;rank++){
                     Click(p.mask,Item.Tiers[rank]);
                     var ids=Elements<Button>(p.mask).Select(AutomationProperties.GetName).ToList();
@@ -212,7 +230,7 @@ namespace LaoWuCat
                 Click(frame,"新皮肤");
                 Check(Elements<Button>(p.mask).Any(b=>!b.IsEnabled&&AutomationProperties.GetName(b)=="当前皮肤"),"active state");
                 Click(p.mask,"关闭");
-                Console.WriteLine("PASS gifted round skin and four expressions, 12 skin previews, 12 themed previews, 5 moves, pause/hide/close, 42 pool entries, locked/owned/saved outfits");
+                Console.WriteLine("PASS gifted round skin and four expressions, 36 skin previews, 36 themed previews, 5 moves, pause/hide/close, 66 pool entries, locked/owned/saved outfits");
             }finally{
                 s.Paused=paused;s.Assign(before);s.Inventory=oldInventory;s.NewItems=marks.ToList();s.Recent=history.ToList();
                 host.Change();host.Save();
@@ -229,11 +247,11 @@ namespace LaoWuCat
             var looks=new List<Outfit>(s.Looks);
             try{
                 CloverTrial(h);GalleryTrials(p,s);SkinGalleryTrials(h);
-                string[] ids={"apricot","h46","n40","e34","p60"};
-                int[] counts={13,30,30,30,30};
+                string[] ids={"melon","h78","n72","e66","p92"};
+                int[] counts={24,60,60,60,60};
                 for(int g=0;g<ids.Length;g++){
                     var all=Catalog.All.Where(i=>i.Group==g).ToArray();
-                    var added=all.Where(i=>i.IsNew||i.IsNewCat||i.IsFreeSkin).ToArray();
+                    var added=all.Where(Season833.Latest).ToArray();
                     var target=Catalog.Find(ids[g]);
                     Check(added.Length==counts[g]&&added.Contains(target),"release catalog "+g);
                     Click(frame,"衣橱");if(g>0)Click(frame,Item.Groups[g]);
@@ -248,7 +266,7 @@ namespace LaoWuCat
                     CheckTryOn(p,s,added.Last(i=>!s.Owns(i)));
                     Click(frame,"只看拥有");
                     CheckTiles(p,added.Where(s.Owns),"owned release items "+g);
-                    if(g==0)Click(frame,"✓  已拥有");else Click(frame,"查看全部上新");
+                    Click(frame,"查看全部上新");
                     CheckTiles(p,added,"restore release items "+g);
                     Click(frame,g==0?"近期猫咪":"本期上新");CheckTiles(p,all,"leave release filter "+g);
                     Click(frame,g==0?"近期猫咪":"本期上新");
@@ -280,7 +298,7 @@ namespace LaoWuCat
                 Click(frame,"取下所有装饰");
                 Check(s.Skin==ids[0]&&Enumerable.Range(1,4).All(g=>s.Get(g)==""),"remove new accessories together");
                 long tickets=s.Tickets;
-                Click(frame,"主题套装");Click(p.mask,"普通");Click(p.mask,"整套试穿"+Catalog.Themes[0]);
+                Click(frame,"主题套装");Click(p.mask,"普通");Click(p.mask,"整套试穿"+Catalog.Themes[32]);
                 p.DeskTestShot("wardrobe-complete804");
                 Click(p.mask,"换上整套");
                 var active=h.Data.Load();
@@ -289,7 +307,7 @@ namespace LaoWuCat
                 Click(frame,"主题套装");
                 Check(Elements<Button>(p.mask).Any(b=>!b.IsEnabled&&AutomationProperties.GetName(b)=="整套已穿戴"),
                       "no duplicate wear action");
-                Click(p.mask,"试穿"+Catalog.Sets[0][2].Name);
+                Click(p.mask,"试穿"+Catalog.Sets[32][2].Name);
                 Click(frame,"我的搭配");Click(frame,"取下所有装饰");
                 Click(frame,"我的搭配");Click(frame,"换上搭配");
                 var saved=h.Data.Load();

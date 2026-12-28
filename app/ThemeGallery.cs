@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Media;
 
@@ -7,19 +8,20 @@ namespace LaoWuCat
 {
     partial class Desk
     {
-        static readonly string[] GalleryColors={
+        static readonly string[] GalleryColors=new[]{
             "#DDF3D7","#F7E6CE","#FFE7C1","#E2EDFF","#D8F3EC","#D4F4FC",
             "#FFE4EC","#FFE7CB","#DDF1FC","#FFE1DB","#D6EDDA","#FBE0E9",
             "#FFE2CE","#D0F2F3","#EEE0FF","#FFE3DD","#FEEDC6","#EBE0FF",
             "#DCEBFF","#D7EFE2","#EFE1FF","#E1E9FA","#FFE8CB","#F7E3CB",
             "#FFEFCB","#FFDEDA","#E6E4FF","#E1DFFA","#D2F2ED","#FFE2BE"
-        };
+        }.Concat(Season833.Looks.Select(x=>x.Paper)).ToArray();
         static int FavoriteSet(PetState owner,int tier)
         {
             return Enumerable.Range(0,Catalog.Sets.Length)
                 .Where(i=>tier<0||Catalog.Sets[i][0].Rank==tier)
                 .OrderByDescending(i=>Catalog.Sets[i].Count(p=>owner.Get(p.Group)==p.Id))
-                .ThenByDescending(i=>Catalog.Sets[i].Count(owner.Owns)).First();
+                .ThenByDescending(i=>Catalog.Sets[i].Count(owner.Owns))
+                .ThenByDescending(i=>i>=Season833.SetStart).First();
         }
         internal static bool EquipSet(PetState state,int number)
         {
@@ -29,7 +31,7 @@ namespace LaoWuCat
             foreach(var p in items){state.Set(p.Group,p.Id);state.NewItems.Remove(p.Id);}
             return true;
         }
-        void SetGallery(int number)
+        void SetGallery(int number,bool bySeries=false,double restoreY=-1)
         {
             int selected=number<0?FavoriteSet(s,-1):number;
             var parts=Catalog.Sets[selected];
@@ -66,43 +68,46 @@ namespace LaoWuCat
                 Tile(c,15+92*i,227,tile,"试穿"+part.Name,delegate{ItemJump(part);},
                     have?"#E4F5E8":White,13,Faint).ToolTip="去衣橱单件试穿  ·  "+part.Name;
             }
-            L(c,"挑选主题",17,327,14,Ink,true);
-            L(c,"点上方单件可单独试穿",165,329,11,Sub,false,208,true).TextAlignment=TextAlignment.Right;
-            Segments(c,Item.Tiers,rank,k=>SetGallery(FavoriteSet(s,k)),354,364,14);
-            var candidates=Enumerable.Range(0,Catalog.Sets.Length).Where(i=>Catalog.Sets[i][0].Rank==rank).ToArray();
-            // Fit the five rarity groups into the same two rows. The shorter
-            // lists have enough room for a full outfit on the user's cat.
-            bool full=candidates.Length<=4,tall=candidates.Length==2;
-            int columns=Math.Max(2,(candidates.Length+1)/2);
-            double gap=6,width=(364+gap)/columns-gap,height=tall?170:82;
+            // The top preview stays in place while the chooser scrolls.
+            // Retain the current tab and offset when a tile is selected.
+            int family=selected<Season833.SetStart?6:(selected-Season833.SetStart)/10;
+            var candidates=Enumerable.Range(0,Catalog.Sets.Length)
+                .Where(i=>bySeries?(family==6?i<Season833.SetStart:i>=Season833.SetStart&&(i-Season833.SetStart)/10==family)
+                    :Catalog.Sets[i][0].Rank==rank)
+                .OrderByDescending(i=>i>=Season833.SetStart).ToArray();
+            B(c,14,321,71,29,"按等级",()=>SetGallery(selected),bySeries?Faint:Ink,bySeries?Sub:White,10,12);
+            B(c,89,321,71,29,"按系列",()=>SetGallery(selected,true),bySeries?Ink:Faint,bySeries?White:Sub,10,12);
+            string caption=bySeries?(family==6?"经典收藏":Season833.Collections[family]):Item.Tiers[rank];
+            L(c,caption+"  ·  "+candidates.Length+" 套",172,326,12,Sub,true,200,true).TextAlignment=TextAlignment.Right;
+            if(bySeries){
+                Segments(c,new[]{"甜味","森林","海岛","城市","岁时","星际","经典"},family,
+                    k=>SetGallery(k==6?0:Season833.SetStart+k*10,true),355,364,14);
+            }else Segments(c,Item.Tiers,rank,k=>SetGallery(FavoriteSet(s,k)),355,364,14);
+
+            const int columns=4;
+            const double width=84,gap=6,step=87;
+            var panel=A(c,C(365,177),14,403);
+            var grid=Scroll(panel,0,177,((candidates.Length+columns-1)/columns)*step-4,false,365);
+            var scroll=(ScrollViewer)panel.Children[0];
+            int focus=Array.IndexOf(candidates,selected)/columns;
+            scroll.ScrollToVerticalOffset(restoreY>=0?restoreY:Math.Max(0,focus-1)*step);
             for(int i=0;i<candidates.Length;i++){
                 int id=candidates[i];
-                var group=Catalog.Sets[id];var tile=C(width,height);
+                var group=Catalog.Sets[id];var tile=C(width,81);
                 int count=group.Count(s.Owns);
                 string progress=count==4?"已集齐":count+" / 4";
                 string accent=count==4||id==selected?Green:Sub;
-                if(full){
-                    var look=s.Copy();
-                    foreach(var p in group)look.Set(p.Group,p.Id);
-                    double size=tall?121:76;
-                    double left=tall?(width-size)*.5:3;
-                    Box(tile,left+size*.08,6,size*.84,size*.84,GalleryColors[id],size*.42);
-                    PetArt(tile,left,3,size,look,5,true);
-                    double tx=tall?0:79;
-                    L(tile,Catalog.Themes[id],tx,tall?123:20,tall?14:13,Ink,true,width-tx,true);
-                    L(tile,progress,tx,tall?145:44,11,accent,true,width-tx,true);
-                }else{
-                    if(columns==3){
-                        A(tile,Picture(group[0],41),width*.5-44,3);
-                        A(tile,Picture(group[3],41),width*.5+3,3);
-                    }else A(tile,Picture(group[0],41),(width-41)*.5,3);
-                    L(tile,Catalog.Themes[id],1,45,columns==5?11:12,Ink,true,width-2,true);
-                    L(tile,progress,0,62,10.5,accent,true,width,true);
-                }
+                Box(tile,9,4,66,37,GalleryColors[id],18);
+                A(tile,Picture(group[0],38),6,3);
+                A(tile,Picture(group[3],34),44,6);
+                L(tile,Catalog.Themes[id],1,42,11.5,Ink,true,width-2,true);
+                L(tile,bySeries?group[0].Tier+" "+progress:progress,0,60,10.5,accent,true,width,true);
                 if(count==4)I(tile,"tick",width-17,4,13,Green);
-                Tile(c,14+i%columns*(width+gap),403+i/columns*(height+gap),tile,
-                    "整套试穿"+Catalog.Themes[id],()=>SetGallery(id),
-                    id==selected?(full?Soft:GalleryColors[id]):White,12,id==selected?Green:Faint);
+                else if(id>=Season833.SetStart)Box(tile,5,5,6,6,Orange,3);
+                Tile(grid,i%columns*(width+gap),i/columns*step,tile,
+                    "整套试穿"+Catalog.Themes[id],()=>SetGallery(id,bySeries,scroll.VerticalOffset),
+                    id==selected?GalleryColors[id]:White,12,id==selected?Green:Faint)
+                    .ToolTip=Catalog.Themes[id]+"  ·  "+group[0].Tier+"  ·  "+progress;
             }
         }
     }

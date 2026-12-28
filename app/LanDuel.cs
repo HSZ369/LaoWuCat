@@ -35,8 +35,23 @@ namespace LaoWuCat
         {
             // The exact same compatible card is sent and used to seed every
             // match, including rematches. Only the rendered skin may differ.
-            string skin=Look.Skin=="round"?"orange":Look.Skin;
-            return "P|2|"+Power.ToString(CultureInfo.InvariantCulture)+"|"+skin+"|"+Look.Hat+"|"+Look.Neck+"|"+Look.Effect+"|"+Look.Prop;
+            string skin=Look.Skin=="round"||Season833.Latest(Catalog.Find(Look.Skin))?"orange":Look.Skin;
+            return "P|2|"+Power.ToString(CultureInfo.InvariantCulture)+"|"+skin+"|"+
+                String.Join("|",Enumerable.Range(1,4).Select(i=>Look.Get(i))
+                    .Select(id=>Season833.Latest(Catalog.Find(id))?"":id));
+        }
+        internal string Appearance()
+        {
+            return "W|1|"+String.Join("|",Enumerable.Range(0,5).Select(Look.Get));
+        }
+        internal bool RestoreAppearance(string[] fields)
+        {
+            if(fields.Length!=7||fields[0]!="W"||fields[1]!="1")return false;
+            var card=new[]{"P","2",Power.ToString(CultureInfo.InvariantCulture)}.Concat(fields.Skip(2)).ToArray();
+            var exact=Parse(card);
+            if(exact==null||exact.Card()!=Card())return false;
+            Look.Assign(exact.Look);
+            return true;
         }
         internal static DuelPlayer Parse(string[] fields)
         {
@@ -69,7 +84,7 @@ namespace LaoWuCat
         Step step;
         int duration,clipMs,leadMs;
         long sentAt;
-        bool started,connected,disposed,shown,peerShown;
+        bool started,connected,disposed,shown,peerShown,awaitingAppearance;
         string pledge,secret,fingerprint;
         internal readonly bool Hosting;
         internal readonly DuelPlayer Me;
@@ -111,6 +126,7 @@ namespace LaoWuCat
             timer=new DispatcherTimer(DispatcherPriority.Background,ui);
             timer.Interval=TimeSpan.FromMilliseconds(60);timer.Tick+=Tick;
             if(!IsPractice){
+                link.OfferWardrobe=true;
                 link.Connected+=Connected;
                 link.Received+=Received;
                 link.Closed+=Lost;
@@ -251,8 +267,17 @@ namespace LaoWuCat
                 // The name is the one shown on the accepted invite. Keeping it
                 // local preserves the 8.1.1 manual-room wire format and seed.
                 Other.Alias=opponent;
+                if(link.PeerWardrobe){
+                    awaitingAppearance=true;Send(Me.Appearance());return;
+                }
                 if(link.InvitedSkin=="round"&&Other.Look.Skin=="orange")Other.Look.Skin="round";
                 BeginMatch();return;
+            }
+            if(awaitingAppearance){
+                // Only catalogue IDs travel here. The recovered display must
+                // map to the exact same compatible card and battle seed.
+                if(!Other.RestoreAppearance(f)){Invalid();return;}
+                awaitingAppearance=false;BeginMatch();return;
             }
             if(Phase==DuelPhase.Finished&&!PeerReady&&message=="R|"+Next()){
                 PeerReady=true;CheckReady();return;

@@ -33,11 +33,11 @@ namespace LaoWuCat
                 int points=new[]{7,8,11,14,17}[cat.Rank];
                 sum+=points;skins++;
                 var p=BattleRules.Power(s);
-                Check(p.Skins==skins&&p.Collection==sum&&p.Total==100+sum,"new skin value "+cat.Id);
+                Check(p.Skins==skins&&p.Collection==Math.Min(450,sum)&&p.Total==100+Math.Min(450,sum),"new skin value "+cat.Id);
                 s.Skin=cat.Id;s.Give(cat);
                 Check(BattleRules.Power(s).Total==p.Total,"duplicates and equipment "+cat.Id);
             }
-            Check(sum==450&&skins==43&&BattleRules.Power(s).Total==550,"all 39 earned skins sum to 450");
+            Check(sum==696&&skins==67&&BattleRules.Power(s).Total==550,"63 non-starters retain the 450 collection cap");
             for(int n=1;n<=450;n++){
                 s.Total=5*n*n-1;
                 var before=BattleRules.Power(s);
@@ -67,7 +67,7 @@ namespace LaoWuCat
                 }
             }
             Check(fusions>0,"real duplicate skins fused");
-            Console.WriteLine("PASS 450 typing thresholds, 43 skin IDs, 500 draws and "+fusions+" fusions");
+            Console.WriteLine("PASS 450 typing thresholds, 67 skin IDs, 500 draws and "+fusions+" fusions");
         }
 
         internal static void BattleRuleTests()

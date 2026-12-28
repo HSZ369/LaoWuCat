@@ -16,8 +16,9 @@ namespace LaoWuCat
         void Closet()
         {
             var all=Catalog.All.Where(i=>i.Group==sub)
-                .OrderByDescending(i=>s.NewItems.Contains(i.Id)).ThenByDescending(i=>i.IsFreeSkin).ThenByDescending(i=>s.Owns(i)).ThenBy(i=>i.Rank).ThenBy(i=>i.Number).ToArray();
-            var added=all.Where(i=>i.IsNew||i.IsNewCat||i.IsFreeSkin).ToArray();
+                .OrderByDescending(i=>s.NewItems.Contains(i.Id)).ThenByDescending(i=>i.IsFreeSkin).ThenByDescending(Season833.Latest)
+                .ThenByDescending(i=>s.Owns(i)).ThenBy(i=>i.Rank).ThenBy(i=>i.Number).ToArray();
+            var added=all.Where(Season833.Latest).ToArray();
             var group=onlyLatest?added:all;
             var rows=group.Where(i=>(!onlyOwned||s.Owns(i))&&(rankFilter<0||i.Rank==rankFilter)).ToArray();
             if(choice!=null&&!rows.Contains(choice))choice=rows.FirstOrDefault();
@@ -39,10 +40,10 @@ namespace LaoWuCat
             if(sub==0){
                 var spot=C(233,27);
                 L(spot,"新皮肤",11,4,12,Alert,true);
-                L(spot,Catalog.RecentCats.Count(s.Owns)+" / "+Catalog.RecentCats.Length,59,4,12,Alert,true);
+                L(spot,added.Count(s.Owns)+" / "+added.Length,59,4,12,Alert,true);
                 L(spot,"看动作   ›",139,4,12,Ink,true,94,true);
                 Tile(body,159,63,spot,"新皮肤",()=>OpenSkinGallery(item),"#FFF1D8",10)
-                    .ToolTip="免费换上圆头耄耋，预览动作和三组主题猫咪";
+                    .ToolTip="24 款新猫咪可看动作、试搭套装，也可免费换上圆头耄耋";
             }else if(theme>=0){
                 var parts=Catalog.Sets[theme];
                 L(body,Catalog.Themes[theme]+"  ·  已集 "+parts.Count(s.Owns)+" / 4",159,67,12,Sub,false,228);
@@ -54,13 +55,13 @@ namespace LaoWuCat
                 host.Change();host.Save();Build(true);
             },Ink,White,11,12).IsEnabled=!(active&&sub==0);
             B(body,238,96,75,38,"主题套装",()=>SetGallery(theme),Peach,Alert,11,12).ToolTip=
-                theme>=0?"试穿整套"+Catalog.Themes[theme]:"查看本期 "+Catalog.Themes.Length+" 套主题";
+                theme>=0?"试穿整套"+Catalog.Themes[theme]:"共 "+Catalog.Themes.Length+" 套，可按系列和等级试穿";
             B(body,319,96,73,38,"我的搭配",Looks,White,Ink,11,12);
             Segments(body,new[]{"猫咪","头饰","领饰","特效","摆件"},sub,k=>{
                 if(k==sub)return;
                 // Stay on the same theme when moving across the four tabs.
                 if(onlyLatest&&sub>0&&k>0){
-                    choice=theme>=0?Catalog.Sets[theme][k-1]:Catalog.Sets[0][k-1];scrollToChoice=true;
+                    choice=theme>=0?Catalog.Sets[theme][k-1]:Catalog.Sets[Season833.SetStart][k-1];scrollToChoice=true;
                 }else{choice=null;onlyLatest=false;}
                 sub=k;Build();
             },161);
@@ -94,7 +95,7 @@ namespace LaoWuCat
                 A(card,pic,(125-pic.Width)/2,sub==0?-2:10);
                 if(!have)I(card,"lock",99,9,15,Sub);
                 else if(s.Get(sub)==it.Id){Box(card,97,8,20,20,Green,10);I(card,"tick",100,11,14,White);}
-                bool showNew=(it.IsNew||it.IsNewCat)&&!onlyLatest;
+                bool showNew=Season833.Latest(it)&&!onlyLatest;
                 if(it.IsFreeSkin)Chip(card,4,5,36,"免费",Mint,Green);
                 else if(showNew)Chip(card,6,6,24,"新",Peach,Alert);
                 if(s.NewItems.Contains(it.Id))Box(card,it.IsFreeSkin?6:showNew?14:10,showNew||it.IsFreeSkin?32:10,8,8,Orange,4);

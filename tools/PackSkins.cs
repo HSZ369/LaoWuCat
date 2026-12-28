@@ -25,12 +25,31 @@ namespace LaoWuCat
             var alpha=new byte[w*h];
             var color=new byte[alpha.Length*3];
             for(int i=0;i<alpha.Length;i++){
-                // Fold the same matte rejection as Atlas.Sheet into the decoded
-                // texture cache. Keep opaque fur and the PNG masters intact.
+                // Retain the native pixel grid. Suppress faint background noise
                 int a=source[i*4+3];
                 if(a<=floor)continue;
-                alpha[i]=(byte)(a>=175?a:175*(a-floor)/(175-floor));
+                a=a>=175?a:175*(a-floor)/(175-floor);
+                // and store nine levels of antialiased coverage. The codec
+                // verifies the resulting coverage plane byte for byte.
+                alpha[i]=(byte)(a>=240?255:(a+16)/32*32);
                 for(int k=0;k<3;k++)color[i*3+k]=source[i*4+k];
+            }
+            // Extend colour into transparent pixels only. JPEG chroma blocks
+            // straddle the silhouette and would otherwise pick up a dark rim.
+            for(int y=0;y<h;y+=8)for(int x=0;x<w;x+=8){
+                int xmax=Math.Min(x+8,w),ymax=Math.Min(y+8,h);
+                int b=0,g=0,r=0,sum=0;
+                for(int j=y;j<ymax;j++)for(int i=x;i<xmax;i++){
+                    int at=j*w+i,a=alpha[at];
+                    b+=color[at*3]*a;g+=color[at*3+1]*a;r+=color[at*3+2]*a;sum+=a;
+                }
+                if(sum==64*255)continue;
+                if(sum==0){b=g=r=125;sum=1;}
+                b/=sum;g/=sum;r/=sum;
+                for(int j=y;j<ymax;j++)for(int i=x;i<xmax;i++){
+                    int at=j*w+i;if(alpha[at]!=0)continue;
+                    color[at*3]=(byte)b;color[at*3+1]=(byte)g;color[at*3+2]=(byte)r;
+                }
             }
             var encoder=new JpegBitmapEncoder{QualityLevel=quality};
             encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(w,h,96,96,PixelFormats.Bgr24,null,color,w*3)));
@@ -58,7 +77,7 @@ namespace LaoWuCat
                     weight+=3*opacity*opacity;
                 }
                 double psnr=10*Math.Log10(65025*weight/mse);
-                if(!(psnr>=31.5))throw new InvalidDataException("Skin quality check failed for "+args[0]);
+                if(!(psnr>=31.5))throw new InvalidDataException("Skin quality check failed for "+args[0]+" (PSNR="+psnr.ToString("F2")+")");
                 File.WriteAllBytes(args[1],bytes);
                 Console.WriteLine("{0,-10} {1,7} bytes   {2}x{3}  q={4}  PSNR={5:F1} dB  alpha verified",
                     Path.GetFileNameWithoutExtension(args[0]),bytes.Length,w,h,quality,psnr);

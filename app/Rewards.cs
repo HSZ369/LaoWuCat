@@ -20,7 +20,7 @@ namespace LaoWuCat
                 if(items.Length==0||random.Next(100)<40)
                     items=Catalog.DrawCats.Where(x=>x.Rank==rank).ToArray();
                 Item win=items[random.Next(items.Length)];
-                State.Draws++;State.Pity=rank>=2?0:State.Pity+1;
+                State.SpendTicket();State.Pity=rank>=2?0:State.Pity+1;
                 State.Give(win);list[i]=win;
             }
             return list;

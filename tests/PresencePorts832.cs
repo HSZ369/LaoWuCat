@@ -121,12 +121,12 @@ namespace LaoWuCat
             using(var a=bench.Open(0,left))
             using(var b=bench.Open(1,right)){
                 string route=(left+1)+" -> "+(right+1);
-                var cat=PresenceCard("小圆");cat.Skin="round";
+                var cat=PresenceCard("小圆");cat.Skin=left==right?"round":"melon";
                 a.Tick(cat);b.Tick(PresenceCard("小蓝"));
                 Check(a.TestBoundPort==bench.Ports[left]&&b.TestBoundPort==bench.Ports[right]&&
                     a.Status==""&&b.Status=="","choose first free port "+route);
                 PortReady(a,b);
-                Check(b.Peers[0].Skin=="round","round survives fallback discovery "+route);
+                Check(b.Peers[0].Skin==cat.Skin,"exact skin survives fallback discovery "+route);
                 string mid=Guid.NewGuid().ToString("N"),reply=Guid.NewGuid().ToString("N");
                 int sent=0,received=0;
                 a.ChatReceived+=(p,id,text)=>{Check(p.Id==b.Id&&id==reply&&text=="好呀 🐾","reply "+route);received++;};

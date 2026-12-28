@@ -229,7 +229,15 @@ namespace LaoWuCat
             if(!items.TryGetValue(item.Id,out g)){
                 g=new DrawingGroup();
                 using(var p=g.Open()){
-                    if(item.Theme>=0){
+                    if(item.Theme>=Season833.SetStart){
+                        int index=item.Theme-Season833.SetStart;
+                        switch(item.Group){
+                            case 1: HatDrop833.Paint(p,index);break;
+                            case 2: CollarDrop833.Paint(p,index);break;
+                            case 3: EffectDrop833.Paint(p,index);break;
+                            case 4: PropDrop833.Paint(p,index);break;
+                        }
+                    }else if(item.Theme>=0){
                         switch(item.Group){
                             case 1: HatDrop804.Paint(p,item.Theme);break;
                             case 2: CollarDrop804.Paint(p,item.Theme);break;

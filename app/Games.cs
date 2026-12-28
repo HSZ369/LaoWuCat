@@ -144,7 +144,7 @@ namespace LaoWuCat
                 var item=prizes[0];
                 Box(body,56,122,292,265,Item.Wash[item.Rank],26);
                 var pic=Picture(item,161);A(body,pic,121,140);Pop(pic,0);
-                if(item.IsNew||item.IsNewCat)Chip(body,69,137,71,"本期上新",White,Alert);
+                if(Season833.Latest(item))Chip(body,69,137,71,"本期上新",White,Alert);
                 L(body,item.Name,56,309,20,Ink,true,292,true);
                 L(body,item.Tier+"  ·  "+Item.Groups[item.Group]+"  × "+s.Qty(item.Id),56,344,14,Item.Inks[item.Rank],true,292,true);
                 B(body,56,401,292,41,"去衣橱试穿",()=>ItemJump(item),Ink,White);
@@ -153,7 +153,7 @@ namespace LaoWuCat
                 foreach(var item in prizes){
                     int row=i/5,col=i%5;
                     var c=C(76,121);var pic=Picture(item,57);A(c,pic,9.5,9);
-                    if(item.IsNew||item.IsNewCat)Chip(c,3,3,22,"新",White,Alert);
+                    if(Season833.Latest(item))Chip(c,3,3,22,"新",White,Alert);
                     L(c,item.Name,1,69,12,Ink,true,74,true);
                     L(c,item.Tier,1,91,11,Item.Inks[item.Rank],true,74,true);
                     var b=Tile(body,col*82,131+row*132,c,item.Name,()=>ItemJump(item),Item.Wash[item.Rank]);
@@ -198,23 +198,26 @@ namespace LaoWuCat
             int n=host.Game.Available(fuelRank)-slots.Count;
             L(body,"剩余材料  ·  "+n+" 份",1,274,14,Ink,true);
             L(body,"点下方添加，点上方移除",247,276,12,Sub);
-            var cats=Catalog.DrawCats.Where(c=>c.Rank==fuelRank).ToList();
-            // Centre an incomplete second row. The largest tier is now 5 + 4.
-            int columns=(cats.Count+1)/2;
-            const double gap=8;
-            double width=(W+gap)/columns-gap;
+            var cats=Catalog.DrawCats.Where(c=>c.Rank==fuelRank)
+                .OrderByDescending(c=>s.Qty(c.Id)>1).ThenByDescending(Season833.Latest).ToList();
+            // Keep the slots and fusion button in view. Extra materials are
+            // listed first, with a stable order as the three slots are filled.
+            const int columns=4;
+            const double gap=6;
+            double width=(W-8+gap)/columns-gap;
+            var materials=Scroll(body,299,151,((cats.Count+columns-1)/columns)*77-6);
             for(int i=0;i<cats.Count;i++){
                 var cat=cats[i];
                 int row=i/columns,perRow=Math.Min(columns,cats.Count-row*columns);
                 double x=((columns-perRow)*.5+i%columns)*(width+gap);
                 int held=s.Qty(cat.Id),chosen=slots.Count(v=>v==cat),free=Math.Max(0,held-1-chosen);
                 var c=C(width,71);
-                var image=Picture(cat,columns==5?41:47);A(c,image,columns==5?1:width*.5-41,columns==5?4:1);
+                var image=Picture(cat,46);A(c,image,4,1);
                 if(free==0)image.Opacity=.55;
                 string amount=free>0?(free>999?"999+":"×"+free):chosen>0?"已选":held>0?"保留":"未有";
-                L(c,amount,columns==5?38:width*.5+6,16,columns==5?11:free>0?13:11,free>0?Green:Sub,true,columns==5?35:37,true);
+                L(c,amount,49,16,free>0?12:11,free>0?Green:Sub,true,40,true);
                 L(c,cat.Name,1,48,12,free>0?Ink:Sub,true,width-2,true);
-                var tile=Tile(body,x,300+row*78,c,cat.Name,delegate{
+                var tile=Tile(materials,x,row*77,c,cat.Name,delegate{
                     if(free==0){Toast(held==0?"尚未获得这款猫咪":chosen>0?"多余份数已全部选中":"每款至少保留一只");return;}
                     if(slots.Count>=3){Toast("已放满 3 份，可以开始融合");return;}
                     slots.Add(cat);Build(true);
@@ -233,19 +236,21 @@ namespace LaoWuCat
         }
         void CatChoices(Canvas c,int rank,double top,double height,Action<Item> pick)
         {
-            var options=Catalog.DrawCats.Where(i=>i.Rank==rank).OrderByDescending(i=>i.IsNewCat).ToArray();
+            var options=Catalog.DrawCats.Where(i=>i.Rank==rank).OrderByDescending(Season833.Latest).ToArray();
             int rows=(options.Length+2)/3;
-            double step=height/rows,h=step-7,size=Math.Min(96,h-31);
+            double step=Math.Max(87,height/rows),h=step-7,size=Math.Min(96,h-31);
+            var panel=A(c,C(366,height),16,top);
+            var choiceGrid=Scroll(panel,0,height,step*rows-7,false,366);
             for(int i=0;i<options.Length;i++){
                 var it=options[i];int row=i/3,count=Math.Min(3,options.Length-row*3);
-                double x=20+(i%3+(3-count)*.5)*120;
+                double x=3+(i%3+(3-count)*.5)*120;
                 var tile=C(112,h);
                 A(tile,Picture(it,size),(112-size)*.5,(h-24-size)*.5);
-                if(it.IsNewCat)Chip(tile,5,5,23,"新",White,Alert);
-                if(s.NewItems.Contains(it.Id))Box(tile,10,it.IsNewCat?29:10,7,7,Orange,4);
+                if(Season833.Latest(it))Chip(tile,5,5,23,"新",White,Alert);
+                if(s.NewItems.Contains(it.Id))Box(tile,10,Season833.Latest(it)?29:10,7,7,Orange,4);
                 if(s.Owns(it))I(tile,"tick",91,7,15,Green);
                 L(tile,it.Name,3,h-24,12,Ink,true,106,true);
-                Tile(c,x,top+row*step,tile,it.Name,()=>pick(it),Item.Wash[rank],13)
+                Tile(choiceGrid,x,row*step,tile,it.Name,()=>pick(it),Item.Wash[rank],13)
                     .ToolTip=it.Name+"  ·  "+(s.Owns(it)?"已拥有 ×"+s.Qty(it.Id):"尚未获得");
             }
         }

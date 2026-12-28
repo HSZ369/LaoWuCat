@@ -23,6 +23,7 @@ namespace LaoWuCat
             internal static void Animate(DrawingContext d,Item item,double phase)
             {
                 int n=item.Theme;
+                if(n>=Season833.SetStart){EffectDrop833.Animate(d,item,phase);return;}
                 Motion motion=Paths[n];
                 for(int i=0;i<5;i++){
                     double sign=i%2==0?-1:1;

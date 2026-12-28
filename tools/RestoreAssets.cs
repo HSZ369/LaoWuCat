@@ -14,7 +14,7 @@ using LaoWuCat;
 
 internal static class RestoreAssets
 {
-    const string Expected="9237B0711FB59FF408AB8B7A85C089A1957CA969BAE4F2A37F98DD3973139E74";
+    const string Expected="80195835E1EFC326FB4AC7BEA7428F52CAAFE0C08D755BFCFB1828E62B754338";
     sealed class Resource
     {
         public string name {get;set;}
@@ -71,7 +71,7 @@ internal static class RestoreAssets
             }
             if(File.Exists(dest))VerifyFile(dest,entry);else pending.Add(entry);
         }
-        if(names.Count!=48||names.Count(n=>n.EndsWith(".png"))!=34||names.Count(n=>n.EndsWith(".lwskin"))!=13||!names.Contains("app.ico"))throw new InvalidDataException("Incomplete resource list.");
+        if(names.Count!=72||names.Count(n=>n.EndsWith(".png"))!=34||names.Count(n=>n.EndsWith(".lwskin"))!=37||!names.Contains("app.ico"))throw new InvalidDataException("Incomplete resource list.");
         foreach(var item in pending){
             var dest=Destination(root,item);
             using(var input=app.GetManifestResourceStream(item.name))
@@ -79,7 +79,7 @@ internal static class RestoreAssets
                 input.CopyTo(output);
             VerifyFile(dest,item);
         }
-        Console.WriteLine("Verified 34 PNG atlases, 13 packed skins and the application icon. Restored "+pending.Count+" files.");
+        Console.WriteLine("Verified 34 PNG atlases, 37 packed skins and the application icon. Restored "+pending.Count+" files.");
     }
     public static int Main(string[] args)
     {
@@ -87,10 +87,10 @@ internal static class RestoreAssets
         try{
             if(args.Length!=2)throw new ArgumentException("Run Restore-Assets.ps1 in the project root.");
             string root=Path.GetFullPath(args[0]),file=args[1];
-            var signed=Protocol.Verify(Protocol.ReadSmall(Path.Combine(root,"release-8.3.2.json"),Protocol.ManifestLimit),
+            var signed=Protocol.Verify(Protocol.ReadSmall(Path.Combine(root,"release-8.3.3.json"),Protocol.ManifestLimit),
                 Protocol.FeedKind,Protocol.PublicFeed);
             var info=new UpdateInfo(signed);
-            if(info.Version!="8.3.2"||info.Sha256!=Expected)throw new InvalidDataException("Unexpected reference package.");
+            if(info.Version!="8.3.3"||info.Sha256!=Expected)throw new InvalidDataException("Unexpected reference package.");
             if(file=="--download"){
                 temporary=Path.Combine(Path.GetTempPath(),"LaoWuCat-assets-"+Guid.NewGuid().ToString("N")+".package");
                 file=temporary;

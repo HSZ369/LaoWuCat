@@ -31,6 +31,11 @@ namespace LaoWuCat
         internal string Code {get;private set;}
         // Local hint from the accepted presence card. Manual rooms have none.
         internal string InvitedSkin;
+        // Only automatic battles opt into the appearance extension. The
+        // reliable, authenticated stream delivers its preamble before any
+        // card. Legacy links already accept and ignore empty keepalives.
+        internal bool OfferWardrobe;
+        internal bool PeerWardrobe {get;private set;}
         internal bool IsRps {get;set;}
 
         readonly object gate=new object();
@@ -429,6 +434,16 @@ namespace LaoWuCat
             uint tx=0,rx=0;
             long active=clock.ElapsedMilliseconds,sent=active,received=active,window=active;
             int count=0;
+            bool first=true;
+            // Four initial empty frames are reserved for wardrobe v1.
+            // With the original 5 s idle period and 18 s connection limit,
+            // an older peer cannot send four keepalives ahead of its card.
+            // All frames use the normal authentication and sequence checks.
+            const int wardrobeV1=4;
+            if(OfferWardrobe){
+                var empty=new byte[0];
+                for(int i=0;i<wardrobeV1;i++)WriteFrame(socket,challenge,checked(tx++),empty);
+            }
             while(!stopped){
                 long now=clock.ElapsedMilliseconds;
                 if(now-received>=deadMs)throw new TimeoutException("对方连接超时，请重新邀请。");
@@ -449,6 +464,10 @@ namespace LaoWuCat
                 if(received-window>=1000){window=received;count=0;}
                 if(++count>MaxMessagesPerSecond)throw new InvalidDataException();
                 if(length==0)continue; // Heartbeats do not keep an abandoned room open.
+                if(first){
+                    PeerWardrobe=OfferWardrobe&&rx>wardrobeV1;
+                    first=false;
+                }
                 if(message.Any(b=>b<32||b>126))throw new InvalidDataException();
                 active=received;
                 var handler=Received;

@@ -52,13 +52,13 @@ namespace LaoWuCat
             Capture(old,"work/"+(grid?"measure":"fit")+"Original",cell*6,cell*5);
             if(!grid){
                 int index=0;
-                var caps=new UniformGrid{Columns=8,Rows=6,Background=Art.B("#FBF7F2")};
+                var caps=new UniformGrid{Columns=8,Rows=(Catalog.Pool.Count(i=>i.Group==1)+7)/8,Background=Art.B("#FBF7F2")};
                 foreach(var hat in Catalog.Pool.Where(i=>i.Group==1)){
                     var v=new CatVisual{Still=true};
                     v.Pose(index%2==0?"leopard":"blue",5,false,hat.Id,"n"+(index%40),"");
                     caps.Children.Add(v);index++;
                 }
-                Capture(caps,"work/hatfit",8*cell,6*cell);
+                Capture(caps,"work/hatfit",8*cell,caps.Rows*cell);
             }
         }
         static void Guides(DrawingContext d)

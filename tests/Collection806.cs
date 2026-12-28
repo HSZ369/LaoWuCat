@@ -22,7 +22,7 @@ namespace LaoWuCat
             L(page,"新皮肤图鉴",180,81,45,White,true);
             L(page,"12 款新猫咪",820,55,34,"#FFE3A5",true,445).TextAlignment=TextAlignment.Right;
             L(page,"打开「衣橱 → 新皮肤」看动作、试搭装饰",675,110,21,White,false,590).TextAlignment=TextAlignment.Right;
-            for(int i=0;i<Catalog.AddedCats.Length;i++){
+            for(int i=0;i<12;i++){
                 int row=i/4,col=i%4;
                 var cat=Catalog.AddedCats[i];int rank=cat.Rank;
                 int top=192+row*402;

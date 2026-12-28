@@ -27,7 +27,7 @@ namespace LaoWuCat
 
             internal static double Drop(int index)
             {
-                return (50-seam[index])*.01;
+                return index>=Season833.SetStart?CollarDrop833.Drop(index-Season833.SetStart):(50-seam[index])*.01;
             }
 
             const string Edge="#432D3A", Milk="#FFF7E0", Sun="#FFCD4D", Coral="#F14B5B",

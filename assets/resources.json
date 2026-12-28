@@ -1,296 +1,440 @@
 [
-  {
-    "name": "aurora.png",
-    "location": "assets/breeds/aurora.png",
-    "size": 2403603,
-    "sha256": "9E0C2643B49CD7D9A0741212255D321C38E5DE8297FF7C14BC16A2907D1EF8E3"
-  },
-  {
-    "name": "black.png",
-    "location": "assets/breeds/black.png",
-    "size": 1507052,
-    "sha256": "DB997B97C905D9FA524657988A10321458933F7D4AF3E8C7BB5053C5E998B15F"
-  },
-  {
-    "name": "blue.png",
-    "location": "assets/breeds/blue.png",
-    "size": 2205966,
-    "sha256": "2EBE560AABC20350C89EFD647C36FBB264927293D5375BB867BF2B6A9F48191A"
-  },
-  {
-    "name": "bobtail.png",
-    "location": "assets/breeds/bobtail.png",
-    "size": 1772337,
-    "sha256": "8F1DE11D0F9AAD95B46D06F19C984592B0955267E0955E50A07A0E923702ABE9"
-  },
-  {
-    "name": "calico.png",
-    "location": "assets/breeds/calico.png",
-    "size": 1818560,
-    "sha256": "5F5F2A6DE2F070759F8FE5C3CC5D4B3EC4D9B987C293A2F13B2EF1FAE71A489C"
-  },
-  {
-    "name": "chinchilla.png",
-    "location": "assets/breeds/chinchilla.png",
-    "size": 2206292,
-    "sha256": "79845C17839190B997110E869A21417137D75DA9BC911B991C6A632BE12257A1"
-  },
-  {
-    "name": "cocoa.png",
-    "location": "assets/breeds/cocoa.png",
-    "size": 2467268,
-    "sha256": "2B5FE085EE686205BB3816E54FC2944A5DC720C455D09AF90BDBE184DEDDD916"
-  },
-  {
-    "name": "cow.png",
-    "location": "assets/breeds/cow.png",
-    "size": 1573042,
-    "sha256": "46FD788AAFE322E5E03D68B29512ECEA412EA91475571EE8BD5283294B97680A"
-  },
-  {
-    "name": "cream.png",
-    "location": "assets/breeds/cream.png",
-    "size": 2076877,
-    "sha256": "DD6199AFAC43326CB9C21D065908F7F95DFFD7B57F723A5C83ED6BF05944DB42"
-  },
-  {
-    "name": "devon.png",
-    "location": "assets/breeds/devon.png",
-    "size": 3036075,
-    "sha256": "DBEC620A51EAB1D4B0CDF934EBCD0833DF3DE958FA34D01ED8DA12B89A41A948"
-  },
-  {
-    "name": "elf.png",
-    "location": "assets/breeds/elf.png",
-    "size": 1638998,
-    "sha256": "9605E456AE98F6F6A9355931546DF22E62D1638733F90FD42869291AAED9AE35"
-  },
-  {
-    "name": "exotic.png",
-    "location": "assets/breeds/exotic.png",
-    "size": 2379852,
-    "sha256": "986C5E7438AABBF11252008D4C32043B336CFEF6705AD5AE08E31DB415EAA969"
-  },
-  {
-    "name": "forest.png",
-    "location": "assets/breeds/forest.png",
-    "size": 2213533,
-    "sha256": "FBC102F30558DFE16D8230841324D1902A3AE979C08254B5C8354F4B34E2C6D0"
-  },
-  {
-    "name": "galaxy.png",
-    "location": "assets/breeds/galaxy.png",
-    "size": 2123910,
-    "sha256": "9C1EAD7D14CD1B0350D52516F3B50E993A7B3F25637C3049F736E86DAD635394"
-  },
-  {
-    "name": "gold.png",
-    "location": "assets/breeds/gold.png",
-    "size": 2165205,
-    "sha256": "410BAD6CFBBA48C43B20996FE8095996950F5DF78DCF4BD326133F794C3FCE08"
-  },
-  {
-    "name": "havana.png",
-    "location": "assets/breeds/havana.png",
-    "size": 1585233,
-    "sha256": "1B31DA54CCD7B1D1A91EF933B10247CEDC1E98C4E1268105E083DC52EA80E9C5"
-  },
-  {
-    "name": "koi.png",
-    "location": "assets/breeds/koi.png",
-    "size": 2204912,
-    "sha256": "724AF7AC48F6F0E88F1F8579263336F277CF67F33ABC75E5A4AC74C653E492AA"
-  },
-  {
-    "name": "leopard.png",
-    "location": "assets/breeds/leopard.png",
-    "size": 2039058,
-    "sha256": "1B8C79A9064467A1F703009D3085EED7F1B9E7DCE6C689D13421F1B01BB3A21B"
-  },
-  {
-    "name": "lihua.png",
-    "location": "assets/breeds/lihua.png",
-    "size": 2122150,
-    "sha256": "B46F9CCE674A457FA7555D83B1776B0A5CD72F6DB8F5BE40DFCE52162CE2A8EF"
-  },
-  {
-    "name": "mau.png",
-    "location": "assets/breeds/mau.png",
-    "size": 1806072,
-    "sha256": "A3CACE6546DD40C4167D47BF6371D7EA007798288B267ABEBA361A657B8844EE"
-  },
-  {
-    "name": "orange.png",
-    "location": "assets/breeds/orange.png",
-    "size": 2000015,
-    "sha256": "989091187CA6654178193D3BD672778FC1AC8735F44C0DF7134B262E628FF282"
-  },
-  {
-    "name": "rag.png",
-    "location": "assets/breeds/rag.png",
-    "size": 2029569,
-    "sha256": "F7D8662626845F41036BF386593FB6CA667C0218AA2A46B7A7A786439A5F468E"
-  },
-  {
-    "name": "red.png",
-    "location": "assets/breeds/red.png",
-    "size": 1959045,
-    "sha256": "39227B77BB7F58D0510E688AD6547597532C414AECF3DF6855FAAE6AD2804D6E"
-  },
-  {
-    "name": "sakura.png",
-    "location": "assets/breeds/sakura.png",
-    "size": 2919004,
-    "sha256": "7F44E76916B1B9554ED5F297E04D89C5201CEF1A78A67D1048EF7F8931270C49"
-  },
-  {
-    "name": "siam.png",
-    "location": "assets/breeds/siam.png",
-    "size": 3139938,
-    "sha256": "049DB5263EDAB4E65CD062A769A826D5C1AEC11BF8454ECE8C9CCFCFB9338E65"
-  },
-  {
-    "name": "silver.png",
-    "location": "assets/breeds/silver.png",
-    "size": 1994673,
-    "sha256": "8056344A48EF19CDC8F2C00EA196B9297CAB2127B0B6FA57849525CD44DC1CE1"
-  },
-  {
-    "name": "smoke.png",
-    "location": "assets/breeds/smoke.png",
-    "size": 2145122,
-    "sha256": "4E8DCA5BF9A0B8342C004BA2331FDD6B4B4A1386B8B68665353384E0CA5E7550"
-  },
-  {
-    "name": "snow.png",
-    "location": "assets/breeds/snow.png",
-    "size": 2766539,
-    "sha256": "A4024BCE03F7B422A8416D55AF785237B6FA02F3C03617B86BB5094D47C0059D"
-  },
-  {
-    "name": "snowshoe.png",
-    "location": "assets/breeds/snowshoe.png",
-    "size": 1909191,
-    "sha256": "BD0029AACDF1ACA713E25C9C7DC79E75C9C4F2A3DC3CD63435A033DF80447D3B"
-  },
-  {
-    "name": "van.png",
-    "location": "assets/breeds/van.png",
-    "size": 2172746,
-    "sha256": "D4F486CB6CC3424FD99E54574428280884CD514BF915F53F8B16EBB43E383674"
-  },
-  {
-    "name": "cat.png",
-    "location": "assets/original/cat.png",
-    "size": 2181114,
-    "sha256": "F2B41CA95AF1180922A6B88652E034FD9E6AEF2AA562449BF061E9296B511799"
-  },
-  {
-    "name": "gifts.png",
-    "location": "assets/original/gifts.png",
-    "size": 2051064,
-    "sha256": "A4EC34E328A1832FD283826F629C4A9BFC1E2524D0D6E1D5724CDBBA64964C8F"
-  },
-  {
-    "name": "look.png",
-    "location": "assets/original/look.png",
-    "size": 1696925,
-    "sha256": "28014CD6BA2014B0052CCBCBFA71D57E92ED2ACD2495C8DC84B5B7463ED59D82"
-  },
-  {
-    "name": "walk.png",
-    "location": "assets/original/walk.png",
-    "size": 1878884,
-    "sha256": "F07222DB757A88423C0995E7D0E99DAE41116F6828F7F30180607FE7BA040E15"
-  },
-  {
-    "name": "apricot.lwskin",
-    "location": "assets/breeds/apricot.lwskin",
-    "size": 456707,
-    "sha256": "C8F6EADDD0DF211C5EDF220636E40EF4C1EC11C39422F2E4F99E7A8AA78EB4EA"
-  },
-  {
-    "name": "tux.lwskin",
-    "location": "assets/breeds/tux.lwskin",
-    "size": 438316,
-    "sha256": "E5EC4D77CE2500C1D6191F6559311AE851C52CC18A47C984682DD07204263354"
-  },
-  {
-    "name": "curl.lwskin",
-    "location": "assets/breeds/curl.lwskin",
-    "size": 516136,
-    "sha256": "1975FFC74ED729BC4E242BC47A194A7AC8D73197C23FC9F5D1731C08B5A1A56B"
-  },
-  {
-    "name": "selkirk.lwskin",
-    "location": "assets/breeds/selkirk.lwskin",
-    "size": 536062,
-    "sha256": "5A1678508B670F518AD6E5B55D7926E55D098DBB4BE10FD5DF8098877BEA1683"
-  },
-  {
-    "name": "matcha.lwskin",
-    "location": "assets/breeds/matcha.lwskin",
-    "size": 515297,
-    "sha256": "BFC2E24BAAD40CF7B96D5FE97CA4AC1E4633205D77197259A1633FA94501D16B"
-  },
-  {
-    "name": "taro.lwskin",
-    "location": "assets/breeds/taro.lwskin",
-    "size": 548218,
-    "sha256": "1CC3EEE59C5002AF307CE652526140CE64F5628AF4C88EBE70AD66EDFD41C24B"
-  },
-  {
-    "name": "berry.lwskin",
-    "location": "assets/breeds/berry.lwskin",
-    "size": 437314,
-    "sha256": "E55BE11D4A4C2B79A0E028D7A5A0666CCF9F98870FA1F15860234C6FBE5274F0"
-  },
-  {
-    "name": "pudding.lwskin",
-    "location": "assets/breeds/pudding.lwskin",
-    "size": 515768,
-    "sha256": "78A1DC4BCEDC2AE92CFC041E82737C7B91C7744D3FC91680C62EEB600C01024E"
-  },
-  {
-    "name": "qinghua.lwskin",
-    "location": "assets/breeds/qinghua.lwskin",
-    "size": 498686,
-    "sha256": "51E88D3ABF49704AFD11EFC9F6F5870EFEEFBB9D980A36F77BAA2FF70F159D54"
-  },
-  {
-    "name": "maple.lwskin",
-    "location": "assets/breeds/maple.lwskin",
-    "size": 573443,
-    "sha256": "0F14F6D8691395CF101E008C2BD2993785B70C7F5D3B6F933EB428E53444D43C"
-  },
-  {
-    "name": "ink.lwskin",
-    "location": "assets/breeds/ink.lwskin",
-    "size": 532896,
-    "sha256": "4C2E39F5C8389562C3B87EAD1F4F146B8E76E935C58931022CABE16717362AE2"
-  },
-  {
-    "name": "sun.lwskin",
-    "location": "assets/breeds/sun.lwskin",
-    "size": 479976,
-    "sha256": "CE86C1D4191DC276A0711AE304AE04D9CDA5A96570F5006FFCCF2D2A7D59C6FA"
-  },
-  {
-    "name": "round.lwskin",
-    "location": "assets/breeds/round.lwskin",
-    "size": 549286,
-    "sha256": "962CAD68F3DB329441F50EFDB5B3B2D88DC14040C51FFF0EBE69072C352E7916"
-  },
-  {
-    "name": "app.ico",
-    "location": "assets/app.ico",
-    "size": 43667,
-    "sha256": "7569CED2F1E3CBD125AF1EE3254059295D512BD22853E5F519D60A9D7829C768"
-  },
-  {
-    "name": "frames.txt",
-    "location": "assets/frames.txt",
-    "size": 17684,
-    "sha256": "CB7BAC0DEF7339615866DE555D64629EB764D9A3A938A8C01EC615AD5758C674"
-  }
+    {
+        "name":  "frames.txt",
+        "location":  "assets/frames.txt",
+        "size":  27287,
+        "sha256":  "9BDEFD64DB60A6020959BEF211D66BB59937C5C579E0C1E1581D2A35E34D484F"
+    },
+    {
+        "name":  "app.ico",
+        "location":  "assets/app.ico",
+        "size":  43667,
+        "sha256":  "7569CED2F1E3CBD125AF1EE3254059295D512BD22853E5F519D60A9D7829C768"
+    },
+    {
+        "name":  "cat.png",
+        "location":  "assets/original/cat.png",
+        "size":  2181114,
+        "sha256":  "F2B41CA95AF1180922A6B88652E034FD9E6AEF2AA562449BF061E9296B511799"
+    },
+    {
+        "name":  "gifts.png",
+        "location":  "assets/original/gifts.png",
+        "size":  2051064,
+        "sha256":  "A4EC34E328A1832FD283826F629C4A9BFC1E2524D0D6E1D5724CDBBA64964C8F"
+    },
+    {
+        "name":  "look.png",
+        "location":  "assets/original/look.png",
+        "size":  1696925,
+        "sha256":  "28014CD6BA2014B0052CCBCBFA71D57E92ED2ACD2495C8DC84B5B7463ED59D82"
+    },
+    {
+        "name":  "walk.png",
+        "location":  "assets/original/walk.png",
+        "size":  1878884,
+        "sha256":  "F07222DB757A88423C0995E7D0E99DAE41116F6828F7F30180607FE7BA040E15"
+    },
+    {
+        "name":  "aurora.png",
+        "location":  "assets/breeds/aurora.png",
+        "size":  2403603,
+        "sha256":  "9E0C2643B49CD7D9A0741212255D321C38E5DE8297FF7C14BC16A2907D1EF8E3"
+    },
+    {
+        "name":  "black.png",
+        "location":  "assets/breeds/black.png",
+        "size":  1507052,
+        "sha256":  "DB997B97C905D9FA524657988A10321458933F7D4AF3E8C7BB5053C5E998B15F"
+    },
+    {
+        "name":  "blue.png",
+        "location":  "assets/breeds/blue.png",
+        "size":  2205966,
+        "sha256":  "2EBE560AABC20350C89EFD647C36FBB264927293D5375BB867BF2B6A9F48191A"
+    },
+    {
+        "name":  "bobtail.png",
+        "location":  "assets/breeds/bobtail.png",
+        "size":  1772337,
+        "sha256":  "8F1DE11D0F9AAD95B46D06F19C984592B0955267E0955E50A07A0E923702ABE9"
+    },
+    {
+        "name":  "calico.png",
+        "location":  "assets/breeds/calico.png",
+        "size":  1818560,
+        "sha256":  "5F5F2A6DE2F070759F8FE5C3CC5D4B3EC4D9B987C293A2F13B2EF1FAE71A489C"
+    },
+    {
+        "name":  "chinchilla.png",
+        "location":  "assets/breeds/chinchilla.png",
+        "size":  2206292,
+        "sha256":  "79845C17839190B997110E869A21417137D75DA9BC911B991C6A632BE12257A1"
+    },
+    {
+        "name":  "cocoa.png",
+        "location":  "assets/breeds/cocoa.png",
+        "size":  2467268,
+        "sha256":  "2B5FE085EE686205BB3816E54FC2944A5DC720C455D09AF90BDBE184DEDDD916"
+    },
+    {
+        "name":  "cow.png",
+        "location":  "assets/breeds/cow.png",
+        "size":  1573042,
+        "sha256":  "46FD788AAFE322E5E03D68B29512ECEA412EA91475571EE8BD5283294B97680A"
+    },
+    {
+        "name":  "cream.png",
+        "location":  "assets/breeds/cream.png",
+        "size":  2076877,
+        "sha256":  "DD6199AFAC43326CB9C21D065908F7F95DFFD7B57F723A5C83ED6BF05944DB42"
+    },
+    {
+        "name":  "devon.png",
+        "location":  "assets/breeds/devon.png",
+        "size":  3036075,
+        "sha256":  "DBEC620A51EAB1D4B0CDF934EBCD0833DF3DE958FA34D01ED8DA12B89A41A948"
+    },
+    {
+        "name":  "elf.png",
+        "location":  "assets/breeds/elf.png",
+        "size":  1638998,
+        "sha256":  "9605E456AE98F6F6A9355931546DF22E62D1638733F90FD42869291AAED9AE35"
+    },
+    {
+        "name":  "exotic.png",
+        "location":  "assets/breeds/exotic.png",
+        "size":  2379852,
+        "sha256":  "986C5E7438AABBF11252008D4C32043B336CFEF6705AD5AE08E31DB415EAA969"
+    },
+    {
+        "name":  "forest.png",
+        "location":  "assets/breeds/forest.png",
+        "size":  2213533,
+        "sha256":  "FBC102F30558DFE16D8230841324D1902A3AE979C08254B5C8354F4B34E2C6D0"
+    },
+    {
+        "name":  "galaxy.png",
+        "location":  "assets/breeds/galaxy.png",
+        "size":  2123910,
+        "sha256":  "9C1EAD7D14CD1B0350D52516F3B50E993A7B3F25637C3049F736E86DAD635394"
+    },
+    {
+        "name":  "gold.png",
+        "location":  "assets/breeds/gold.png",
+        "size":  2165205,
+        "sha256":  "410BAD6CFBBA48C43B20996FE8095996950F5DF78DCF4BD326133F794C3FCE08"
+    },
+    {
+        "name":  "havana.png",
+        "location":  "assets/breeds/havana.png",
+        "size":  1585233,
+        "sha256":  "1B31DA54CCD7B1D1A91EF933B10247CEDC1E98C4E1268105E083DC52EA80E9C5"
+    },
+    {
+        "name":  "koi.png",
+        "location":  "assets/breeds/koi.png",
+        "size":  2204912,
+        "sha256":  "724AF7AC48F6F0E88F1F8579263336F277CF67F33ABC75E5A4AC74C653E492AA"
+    },
+    {
+        "name":  "leopard.png",
+        "location":  "assets/breeds/leopard.png",
+        "size":  2039058,
+        "sha256":  "1B8C79A9064467A1F703009D3085EED7F1B9E7DCE6C689D13421F1B01BB3A21B"
+    },
+    {
+        "name":  "lihua.png",
+        "location":  "assets/breeds/lihua.png",
+        "size":  2122150,
+        "sha256":  "B46F9CCE674A457FA7555D83B1776B0A5CD72F6DB8F5BE40DFCE52162CE2A8EF"
+    },
+    {
+        "name":  "mau.png",
+        "location":  "assets/breeds/mau.png",
+        "size":  1806072,
+        "sha256":  "A3CACE6546DD40C4167D47BF6371D7EA007798288B267ABEBA361A657B8844EE"
+    },
+    {
+        "name":  "orange.png",
+        "location":  "assets/breeds/orange.png",
+        "size":  2000015,
+        "sha256":  "989091187CA6654178193D3BD672778FC1AC8735F44C0DF7134B262E628FF282"
+    },
+    {
+        "name":  "rag.png",
+        "location":  "assets/breeds/rag.png",
+        "size":  2029569,
+        "sha256":  "F7D8662626845F41036BF386593FB6CA667C0218AA2A46B7A7A786439A5F468E"
+    },
+    {
+        "name":  "red.png",
+        "location":  "assets/breeds/red.png",
+        "size":  1959045,
+        "sha256":  "39227B77BB7F58D0510E688AD6547597532C414AECF3DF6855FAAE6AD2804D6E"
+    },
+    {
+        "name":  "sakura.png",
+        "location":  "assets/breeds/sakura.png",
+        "size":  2919004,
+        "sha256":  "7F44E76916B1B9554ED5F297E04D89C5201CEF1A78A67D1048EF7F8931270C49"
+    },
+    {
+        "name":  "siam.png",
+        "location":  "assets/breeds/siam.png",
+        "size":  3139938,
+        "sha256":  "049DB5263EDAB4E65CD062A769A826D5C1AEC11BF8454ECE8C9CCFCFB9338E65"
+    },
+    {
+        "name":  "silver.png",
+        "location":  "assets/breeds/silver.png",
+        "size":  1994673,
+        "sha256":  "8056344A48EF19CDC8F2C00EA196B9297CAB2127B0B6FA57849525CD44DC1CE1"
+    },
+    {
+        "name":  "smoke.png",
+        "location":  "assets/breeds/smoke.png",
+        "size":  2145122,
+        "sha256":  "4E8DCA5BF9A0B8342C004BA2331FDD6B4B4A1386B8B68665353384E0CA5E7550"
+    },
+    {
+        "name":  "snow.png",
+        "location":  "assets/breeds/snow.png",
+        "size":  2766539,
+        "sha256":  "A4024BCE03F7B422A8416D55AF785237B6FA02F3C03617B86BB5094D47C0059D"
+    },
+    {
+        "name":  "snowshoe.png",
+        "location":  "assets/breeds/snowshoe.png",
+        "size":  1909191,
+        "sha256":  "BD0029AACDF1ACA713E25C9C7DC79E75C9C4F2A3DC3CD63435A033DF80447D3B"
+    },
+    {
+        "name":  "van.png",
+        "location":  "assets/breeds/van.png",
+        "size":  2172746,
+        "sha256":  "D4F486CB6CC3424FD99E54574428280884CD514BF915F53F8B16EBB43E383674"
+    },
+    {
+        "name":  "apricot.lwskin",
+        "location":  "assets/breeds/apricot.lwskin",
+        "size":  139606,
+        "sha256":  "B9A0E7B1F421E59FFD1037CA5A28F901466A29271F47BC447093594B99AE7B38"
+    },
+    {
+        "name":  "tux.lwskin",
+        "location":  "assets/breeds/tux.lwskin",
+        "size":  149893,
+        "sha256":  "1D698B8C01590D1FF1E6D8997E1D8B2B71C91142BC335073A5DDC0A5172AE88F"
+    },
+    {
+        "name":  "curl.lwskin",
+        "location":  "assets/breeds/curl.lwskin",
+        "size":  160638,
+        "sha256":  "12A1A54EE8A3FEFCD8B1B2C608E2E5C377A7C12DE55CF3F27500249DF967380C"
+    },
+    {
+        "name":  "selkirk.lwskin",
+        "location":  "assets/breeds/selkirk.lwskin",
+        "size":  189036,
+        "sha256":  "0C0793B532FBC1A36EB49A5EE60C4172F16DAB2D76339EA72E679F07BB0FF32F"
+    },
+    {
+        "name":  "matcha.lwskin",
+        "location":  "assets/breeds/matcha.lwskin",
+        "size":  160110,
+        "sha256":  "5BDE0A0D33AD8F493B52F9C2E38D0F408CCB7967F41DB356F929A539BF9D8C23"
+    },
+    {
+        "name":  "taro.lwskin",
+        "location":  "assets/breeds/taro.lwskin",
+        "size":  152247,
+        "sha256":  "5B385A9A11519CC65537AAB148ABCBF9415E88A74AC852370974909C0E104983"
+    },
+    {
+        "name":  "berry.lwskin",
+        "location":  "assets/breeds/berry.lwskin",
+        "size":  140947,
+        "sha256":  "88D10F8FD2695298012A86FC8A4417DFB485EBC1D8D44D89ECF21FBF0284DF52"
+    },
+    {
+        "name":  "pudding.lwskin",
+        "location":  "assets/breeds/pudding.lwskin",
+        "size":  153688,
+        "sha256":  "F8EA7E16468AE00C80827F25F6959C9323D37A298F6B5C2A5E2EBD2BF33BF12F"
+    },
+    {
+        "name":  "qinghua.lwskin",
+        "location":  "assets/breeds/qinghua.lwskin",
+        "size":  338530,
+        "sha256":  "857364912E9BF40E13F2694579E036EFA4506E6573C44AECE69139872891FC7F"
+    },
+    {
+        "name":  "maple.lwskin",
+        "location":  "assets/breeds/maple.lwskin",
+        "size":  177161,
+        "sha256":  "DE40A184519ADEB6D4487B83746BD7DAED204A6151F09F59BD7040EF2FF9ABA5"
+    },
+    {
+        "name":  "ink.lwskin",
+        "location":  "assets/breeds/ink.lwskin",
+        "size":  161519,
+        "sha256":  "60B4586A181A4C832CF9E47C52F9F517E2DF78AF6689F8B6DA6FEFA4C47A19E1"
+    },
+    {
+        "name":  "sun.lwskin",
+        "location":  "assets/breeds/sun.lwskin",
+        "size":  192296,
+        "sha256":  "A7A7E6E2AFF6B521C606295506B53DF05EA44C652223E6F6B51CE9A466F47EC3"
+    },
+    {
+        "name":  "round.lwskin",
+        "location":  "assets/breeds/round.lwskin",
+        "size":  164555,
+        "sha256":  "D0CAC73D8E8B0108F84983C65A27751F6CA68A5AC3DF5AA6F035CA593EC30958"
+    },
+    {
+        "name":  "somali.lwskin",
+        "location":  "assets/breeds/somali.lwskin",
+        "size":  171848,
+        "sha256":  "B5A5DCF74613A2F0B68B50474894653C4A0FCADD33B58327265125F0D5DB66D1"
+    },
+    {
+        "name":  "chart.lwskin",
+        "location":  "assets/breeds/chart.lwskin",
+        "size":  166109,
+        "sha256":  "E28EEC453D83050383BD80C438E15AF6A1643E75749BAEA4B3A210910DA51C2C"
+    },
+    {
+        "name":  "khao.lwskin",
+        "location":  "assets/breeds/khao.lwskin",
+        "size":  109727,
+        "sha256":  "C1F744435FE9CCD4BD5B2687027171B214FE17823E6E360D49BCAA2056E59E64"
+    },
+    {
+        "name":  "orient.lwskin",
+        "location":  "assets/breeds/orient.lwskin",
+        "size":  137092,
+        "sha256":  "3C59DDF668917FD86E5CAE9626B155B07E514940C6CE4ABE6EA1BC5E1A810053"
+    },
+    {
+        "name":  "burm.lwskin",
+        "location":  "assets/breeds/burm.lwskin",
+        "size":  150942,
+        "sha256":  "D512CA3A2BEBB975E5EF8E42569A30F66F94A6F6B7F4B92C75E44AEFAC805EDD"
+    },
+    {
+        "name":  "toyger.lwskin",
+        "location":  "assets/breeds/toyger.lwskin",
+        "size":  208815,
+        "sha256":  "F64AAD812AB2BCF30C21EE6752C7ADFA701C18ABD4B925C4B03228DE8AC7A52D"
+    },
+    {
+        "name":  "birman.lwskin",
+        "location":  "assets/breeds/birman.lwskin",
+        "size":  146179,
+        "sha256":  "462F11C8F438EC65CFB1642C0E70A18EFBCC784E0D1E3845D409659CF02BD9AB"
+    },
+    {
+        "name":  "laperm.lwskin",
+        "location":  "assets/breeds/laperm.lwskin",
+        "size":  197627,
+        "sha256":  "FACA00D6E0D4F308BB58B186BC5E2621F881583E067CF73063FFA2C88948A68E"
+    },
+    {
+        "name":  "panda.lwskin",
+        "location":  "assets/breeds/panda.lwskin",
+        "size":  147266,
+        "sha256":  "8BD3D59729375301149C11787C1DF163B141BA6AE092987F1E85B67D70AE87A2"
+    },
+    {
+        "name":  "ginkgo.lwskin",
+        "location":  "assets/breeds/ginkgo.lwskin",
+        "size":  150572,
+        "sha256":  "6F721B506AB8ABACAB0B488132571AF5F288EF99B7F8714CEB3E20C331688D57"
+    },
+    {
+        "name":  "fern.lwskin",
+        "location":  "assets/breeds/fern.lwskin",
+        "size":  184798,
+        "sha256":  "F6F72069DC7B2FBF5DB66CCFB18761295004D3E40934CE2E534ABE54D98581FD"
+    },
+    {
+        "name":  "crane.lwskin",
+        "location":  "assets/breeds/crane.lwskin",
+        "size":  164771,
+        "sha256":  "EC59A2C934C7B04E5DD07A15B8A16D6CEBBA6BFB94A730D403C647716365BD44"
+    },
+    {
+        "name":  "lagoon.lwskin",
+        "location":  "assets/breeds/lagoon.lwskin",
+        "size":  139821,
+        "sha256":  "894DF5A59A921759440F5721E7B9F7CFE12762DA45210BDE3EDBFAEF8C552FC1"
+    },
+    {
+        "name":  "reef.lwskin",
+        "location":  "assets/breeds/reef.lwskin",
+        "size":  165157,
+        "sha256":  "FFCB00D4FADA989EE1E49A0C39DFD04969E08DCD8AC209C6B4879CE02BF6AB38"
+    },
+    {
+        "name":  "whale.lwskin",
+        "location":  "assets/breeds/whale.lwskin",
+        "size":  158211,
+        "sha256":  "46F32A7DE90DC32CDCDD3DED279FD18DF423CF59029D3ACA1EDE48A5EF0725D1"
+    },
+    {
+        "name":  "nacre.lwskin",
+        "location":  "assets/breeds/nacre.lwskin",
+        "size":  152570,
+        "sha256":  "12BF244B1421743AC52B71A9401CD5600504F1B7BB6B7BCCB7E45BD6B50DCB98"
+    },
+    {
+        "name":  "melon.lwskin",
+        "location":  "assets/breeds/melon.lwskin",
+        "size":  204013,
+        "sha256":  "51A263F06DE1086F1F80F5E43C331A196E1E60E1131A2D31B200DD4CAD89CF4E"
+    },
+    {
+        "name":  "yuzu.lwskin",
+        "location":  "assets/breeds/yuzu.lwskin",
+        "size":  145936,
+        "sha256":  "0C33250B340AE3DFF708035EB29B41CC822583A550EBCE9C0D9578E5B9F68FAB"
+    },
+    {
+        "name":  "mintchip.lwskin",
+        "location":  "assets/breeds/mintchip.lwskin",
+        "size":  176661,
+        "sha256":  "8326F53D7A73FD52B2EFBF892EFD049B09856AC38C1A7F60BFD55A402BC0B22E"
+    },
+    {
+        "name":  "pitaya.lwskin",
+        "location":  "assets/breeds/pitaya.lwskin",
+        "size":  173450,
+        "sha256":  "A55953ADE1872563FD24FE36A94973D3CB9D71901C275E5944A133618CC32C06"
+    },
+    {
+        "name":  "ruby.lwskin",
+        "location":  "assets/breeds/ruby.lwskin",
+        "size":  211486,
+        "sha256":  "2DACC3F01CE868EA403563863F413016AC18B24D8544FD006680EDEC1454A141"
+    },
+    {
+        "name":  "frost.lwskin",
+        "location":  "assets/breeds/frost.lwskin",
+        "size":  158019,
+        "sha256":  "3A5DD4A6F4BC15286AC379B11FCEA55526F89BB998355D01D69373F2D423D4B1"
+    },
+    {
+        "name":  "volta.lwskin",
+        "location":  "assets/breeds/volta.lwskin",
+        "size":  190671,
+        "sha256":  "FDFBA6B6952B41B9FCC4D4113179E7CC1CC64FB98E30078A95214B268EB97684"
+    },
+    {
+        "name":  "circuit.lwskin",
+        "location":  "assets/breeds/circuit.lwskin",
+        "size":  197887,
+        "sha256":  "FAC459D6188532D52DB4A214318A85A6A3E1C837C6BF89AD78F9145A1554A9C4"
+    }
 ]
