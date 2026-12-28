@@ -11,6 +11,19 @@ namespace LaoWuCat
     partial class Desk
     {
         internal Window TestCardWindow{get{return cardWindow;}}
+        internal void CheckCardNav(int expected)
+        {
+            var tabs=root.Children.OfType<Button>().Where(x=>Canvas.GetTop(x)>573).OrderBy(x=>Canvas.GetLeft(x)).ToArray();
+            Checks.Check(page==expected&&tabs.Select(x=>AutomationProperties.GetName(x)).SequenceEqual(
+                new[]{"陪伴","衣橱","扭蛋","棋牌","对战","图鉴","设置"}),"底栏位置与顺序");
+            double right=0;
+            foreach(var b in tabs){
+                double left=Canvas.GetLeft(b);
+                Checks.Check(left>=right&&b.Width>=54&&b.Height>=50&&b.IsEnabled&&Canvas.GetTop(b)+b.Height<=642,"底栏按钮面积与边界");
+                right=left+b.Width;
+            }
+            Checks.Check(right<=444&&Canvas.GetLeft(tabs[3])+tabs[3].Width/2==222,"棋牌居中");
+        }
         internal CardRoom TestTable{get{return table;}}
         internal void StaticTable(){cardPulse.Stop();}
         internal void CardTestView(string name)
@@ -50,6 +63,17 @@ namespace LaoWuCat
                 var w=p.TestCardWindow;
                 p.StaticTable();
                 Check(w.IsVisible&&w.Width<=452&&w.Height<=524&&Math.Abs(w.Left+w.Width-SystemParameters.WorkArea.Right)<1,"右下角小窗");
+                Click(w,"关闭棋牌小窗");
+                foreach(int page in new[]{1,2,5,3,4,6,0}){
+                    p.Navigate(page);p.CheckCardNav(page);
+                    if(page==1||page==4||page==6)p.DeskTestShot("card-nav-"+page);
+                    Click(p,"棋牌");p.StaticTable();
+                    Check(w==p.TestCardWindow&&w.IsVisible,"底栏唤起同一牌桌 "+page);
+                    p.CheckCardNav(page);Click(w,"关闭棋牌小窗");
+                }
+                Click(p,"棋牌");w.WindowState=WindowState.Minimized;Click(p,"棋牌");p.StaticTable();
+                Check(w==p.TestCardWindow&&w.WindowState==WindowState.Normal,"底栏恢复最小化桌面");
+                Console.WriteLine("PASS seven navigation buttons, central card button across seven views, same window and restore");
                 p.CardTestView("menu");Click(w,"缩小牌桌");
                 Check(w.Width<=380,"小桌");Click(w,"还原大小");
                 Click(w,"明细  ›");p.CardTestView("wallet");Click(w,"知道了");
@@ -61,6 +85,8 @@ namespace LaoWuCat
                     if(k==1)Click(w,"4 人");
                     Click(w,"和 AI 玩");p.StaticTable();
                     var t=p.TestTable;Check(t!=null&&t.Playing&&t.Humans==1,"AI 入席");
+                    Click(p,"棋牌");p.StaticTable();
+                    Check(t==p.TestTable&&t.Playing&&p.TestCardWindow==w,"重开按钮保留本局 "+k);
                     long pre=a.S.CardCoins;
                     a.OnKey();total++;Check(a.S.CardCoins==pre+1&&a.S.Total==total,"局中来键");
                     pre++;

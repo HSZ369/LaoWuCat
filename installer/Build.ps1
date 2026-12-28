@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $AppPath,
     [Parameter(Mandatory = $true)] [string] $OutputPath,
-    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')] [string] $Version = '8.4.0',
+    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')] [string] $Version = '8.4.1',
     [switch] $TestBuild
 )
 $ErrorActionPreference = 'Stop'

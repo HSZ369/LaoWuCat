@@ -14,7 +14,9 @@ namespace LaoWuCat
     partial class Desk
     {
         readonly string[] navNames={"陪伴","衣橱","扭蛋","图鉴","设置","对战"};
-        static readonly int[] NavOrder={0,1,2,5,3,4};
+        // The centre action opens a separate window. Page 6 stays reserved for chats.
+        const int CardShortcut=-1;
+        static readonly int[] NavOrder={0,1,2,CardShortcut,5,3,4};
         readonly string[] navIcons={"home","closet","play","gift","settings","duel"};
         TextBlock miniTotal,homeCount,homeAll,homeProgress,homeLevel,drawBalance,drawGap;
         CatVisual homeCat;
@@ -124,15 +126,17 @@ namespace LaoWuCat
                 Box(root,1,573,442,30,White,0);
                 Box(root,1,573,442,1,Faint,0);
                 for(int pos=0;pos<NavOrder.Length;pos++){
-                    int k=NavOrder[pos];bool on=page==k;
-                    var nav=C(70,56);
-                    if(on)Box(nav,13,1,44,29,Mint,15);
-                    I(nav,navIcons[k],24.5,5,21,on?Ink:Sub);
-                    L(nav,navNames[k],0,32,12,on?Ink:Sub,on,70,true);
+                    int k=NavOrder[pos];double x=6+62*pos;
+                    if(k==CardShortcut){CardNavButton(x);continue;}
+                    bool on=page==k;
+                    var nav=C(60,56);
+                    if(on)Box(nav,8,1,44,29,Mint,15);
+                    I(nav,navIcons[k],19.5,5,21,on?Ink:Sub);
+                    L(nav,navNames[k],0,32,12,on?Ink:Sub,on,60,true);
                     bool badge=k==1&&s.NewItems.Any(id=>Catalog.Find(id)!=null&&Catalog.Find(id).Group!=5)
                         ||k==3&&s.NewItems.Any(id=>id.StartsWith("g"))||k==5&&ArenaLive&&!on;
-                    if(badge)Box(nav,47,4,7,7,Orange,4);
-                    Tile(root,7+72*pos,581,nav,navNames[k],()=>Navigate(k),null);
+                    if(badge)Box(nav,42,4,7,7,Orange,4);
+                    Tile(root,x,581,nav,navNames[k],()=>Navigate(k),null);
                 }
                 body=A(root,C(W,H),20,57);
                 switch(page){
@@ -143,6 +147,25 @@ namespace LaoWuCat
                     case 6: ChatPage();break;
                 }
             }finally{drawing=false;}
+        }
+        void CardNavButton(double x)
+        {
+            var nav=C(60,56);
+            Box(nav,3,1,54,54,"#EFA03F",17);
+            Box(nav,3,0,54,53,Gold,17,"#F1B34C").Background=Art.Fade("#FFEBA3","#FFBE50",90);
+            A(nav,new Artwork(44,31,44,31,d=>{
+                d.PushTransform(new RotateTransform(-16,17,17));
+                Art.Box(d,8,5,17,22,3.5,Felt,Ink,1.3);
+                Pip(d,3,16.5,15,10,White);
+                d.Pop();
+                d.PushTransform(new RotateTransform(12,27,17));
+                Art.Box(d,18,4,17,23,3.5,White,Ink,1.45);
+                Pip(d,2,26.5,15.5,11,"#DF5235");
+                d.Pop();
+                Art.Shape(d,"M39 2 Q39 6 43 6 Q39 6 39 10 Q39 6 35 6 Q39 6 39 2",White);
+            }),8,1);
+            L(nav,"棋牌",0,30,13,Ink,true,60,true);
+            Tile(root,x,579,nav,"棋牌",OpenCards,null,17).ToolTip="打开棋牌小窗 · 邀请好友或和 AI 玩";
         }
         void Compact()
         {
