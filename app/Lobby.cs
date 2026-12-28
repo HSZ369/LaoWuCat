@@ -60,9 +60,10 @@ namespace LaoWuCat
         }
         void LobbyActions()
         {
-            B(body,0,458,152,44,"开始 AI 对练",StartPractice,Ink,White,14,14);
-            B(body,162,458,116,44,"创建房间",CreateRoom,Mint,Ink,14,13).ToolTip="备用方式，生成一次性邀请码";
-            B(body,288,458,116,44,"加入房间",JoinRoom,Mint,Ink,14,13).ToolTip="输入好友分享的邀请码";
+            B(body,0,458,102,44,"棋牌小窗",OpenCards,Ink,White,14,13);
+            B(body,109,458,104,44,"开始 AI 对练",StartPractice,Mint,Ink,14,12);
+            B(body,220,458,89,44,"创建房间",CreateRoom,Mint,Ink,14,13).ToolTip="备用方式，生成一次性邀请码";
+            B(body,316,458,88,44,"加入房间",JoinRoom,Mint,Ink,14,13).ToolTip="输入好友分享的邀请码";
         }
         static string ShortId(string id)
         {
@@ -148,7 +149,7 @@ namespace LaoWuCat
                 bool supported=!guess||p!=null&&p.CanRps(who.Id);
                 string label=sent?"取消邀请":asked?"待回应":who.Busy?"忙碌中":!supported?"暂不可用":guess?"邀请猜拳":"邀请";
                 var b=B(friendList,305,y+15,82,35,label,()=>SendInvitation(who.Id,guess),sent?Peach:Mint,sent?Alert:Ink,11,13);
-                b.IsEnabled=sent||(supported&&!who.Busy&&!HasInvitation);
+                b.IsEnabled=sent&&!CardSeated||(supported&&!who.Busy&&!HasInvitation&&!CardSeated);
                 if(!supported)b.ToolTip="请确认对方已升级到 8.3.1 并保持在线";
                 AutomationProperties.SetName(b,label+" "+who.Name);
             }

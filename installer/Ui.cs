@@ -84,7 +84,30 @@ internal sealed class SetupWindow
     void Label(string name, string text) { Find<TextBlock>(name).Text = text; }
     void Show(string name, bool visible) { Find<FrameworkElement>(name).Visibility = visible ? Visibility.Visible : Visibility.Collapsed; }
     static Brush Color(string value) { return (Brush)new BrushConverter().ConvertFromString(value); }
-    static Stream Asset(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
+    static Stream Asset(string name)
+    {
+        var package = Assembly.GetExecutingAssembly();
+#if !REMOVE
+        if (name == "Hero.png")
+        {
+            // A bounded slice of an existing manifest resource. No assembly
+            // loading, PE parsing, extraction or execution is needed.
+            using (var input = package.GetManifestResourceStream("Remove.exe"))
+            {
+                if (input == null || input.Length < Package.HeroOffset + (long)Package.HeroLength)
+                    throw new InvalidDataException("安装插图资源不完整。");
+                input.Position = Package.HeroOffset;
+                using (var reader = new BinaryReader(input))
+                {
+                    byte[] data = reader.ReadBytes(Package.HeroLength);
+                    if (data.Length != Package.HeroLength) throw new EndOfStreamException();
+                    return new MemoryStream(data, false);
+                }
+            }
+        }
+#endif
+        return package.GetManifestResourceStream(name);
+    }
 
     internal SetupWindow(InstallHost platform, bool uninstall, bool interactive)
     {

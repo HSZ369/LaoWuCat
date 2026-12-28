@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -148,7 +148,8 @@ namespace LaoWuCat
 
         private void WindowChecks()
         {
-            int changes=0, opened=0, exited=0, albums=0;
+            int changes=0, opened=0, exited=0, albums=0, tables=0;
+            OpenCards += delegate { tables++; };
             Changed += delegate { changes++; };
             OpenAlbum += delegate { albums++; };
             OpenPanel += delegate { opened++; };
@@ -158,8 +159,8 @@ namespace LaoWuCat
             RunFrames(120);
             Check(IsVisible&&active.IsRunning&&timer.IsEnabled, "show starts active timer");
             Check(Left>=area.Left && Top>=area.Top && Left+Width<=area.Right+.01 && Top+Height<=area.Bottom+.01, "invalid saved position");
-            Command("panel"); Command("quit"); Command("album");
-            Check(opened==1&&exited==1&&albums==1,"event dispatch");
+            Command("panel"); Command("quit"); Command("album"); Command("cards");
+            Check(opened==1&&exited==1&&albums==1&&tables==1,"event dispatch");
             MoveTo(new Point(area.Left+area.Width*.5,area.Top+area.Height*.65));
             Point initial=motion.Position;
             foreach(int s in new[]{72,100,120,180,240,320,400,480,180})
@@ -323,4 +324,3 @@ namespace LaoWuCat
         }
     }
 }
-

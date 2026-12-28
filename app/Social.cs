@@ -21,7 +21,7 @@ namespace LaoWuCat
         int rankTab;
         static readonly LanPlayer[] Nobody=new LanPlayer[0];
         bool ViewingArena {get{return IsVisible&&!s.Mini&&page==5&&WindowState!=WindowState.Minimized;}}
-        bool BusyHere {get{return ArenaLive||Updating||choosingUpdate||host.Closed;}}
+        bool BusyHere {get{return ArenaLive||CardSeated||Updating||choosingUpdate||host.Closed;}}
         bool HasInvitation {get{return presence!=null&&(presence.IsPairing||presence.Incoming!=null||presence.Outgoing!=null);}}
         string MyId {get{return presence==null?"local":presence.Id;}}
         LanPlayer[] Friends {get{
@@ -33,6 +33,7 @@ namespace LaoWuCat
         string ServiceError {get{return presence==null?"":presence.Status??"";}}
 #if TEST
         internal int TestLocalPort,TestRemotePort;
+        internal int[] TestCardPorts;
         internal LanPlayer[] TestRoster;
         internal LanPresence TestPresence {get{return presence;}}
         internal LanPopups TestPopups {get{return popups;}}
@@ -58,7 +59,7 @@ namespace LaoWuCat
             if(PreparingRestart||presence!=null||host.Closed||!s.LanEnabled||string.IsNullOrEmpty(Leaderboard.CleanName(s.Nickname)))return;
 #if TEST
             if(TestLocalPort<=0||TestRemotePort<=0)return;
-            presence=new LanPresence(Dispatcher,TestLocalPort,TestRemotePort);
+            presence=TestCardPorts==null?new LanPresence(Dispatcher,TestLocalPort,TestRemotePort):new LanPresence(Dispatcher,TestLocalPort,TestCardPorts);
 #elif SANDBOX
             return;
 #else
@@ -67,6 +68,7 @@ namespace LaoWuCat
             presence.Changed+=PresenceChanged;
             presence.Notice+=SocialNote;
             presence.Matched+=PlayFriend;
+            presence.CardMatched+=MeetCards;
             presence.ChatReceived+=ReceiveChat;
             presence.ChatDelivered+=ConfirmChat;
             RefreshPresence();
@@ -79,6 +81,7 @@ namespace LaoWuCat
             old.Changed-=PresenceChanged;
             old.Notice-=SocialNote;
             old.Matched-=PlayFriend;
+            old.CardMatched-=MeetCards;
             old.ChatReceived-=ReceiveChat;
             old.ChatDelivered-=ConfirmChat;
             DisconnectChats();
@@ -86,13 +89,15 @@ namespace LaoWuCat
         }
         void SignOut()
         {
+            if(CardSeated){OpenCards();CardToast("请先离开牌桌再下线");return;}
             s.LanEnabled=false;
             DisconnectLobby();host.Save();Build();
         }
         void SocialNote(string text)
         {
             if(host.Closed||string.IsNullOrWhiteSpace(text))return;
-            if(IsVisible&&!s.Mini&&WindowState!=WindowState.Minimized)Toast(text);
+            if(CardSeated&&cardWindow!=null&&cardWindow.IsVisible)CardToast(text);
+            else if(IsVisible&&!s.Mini&&WindowState!=WindowState.Minimized)Toast(text);
             else popups.Message(text);
         }
         LanPlayer Snapshot(DateTime now)
@@ -155,7 +160,7 @@ namespace LaoWuCat
                 popups.ShowInvite(request,delegate(bool yes){
                     if(host.Closed||presence!=p||p.Incoming==null||p.Incoming.Id!=request.Id)return;
                     p.Answer(yes&&!BusyHere);
-                },false,p.RpsInvitation);
+                },false,p.RpsInvitation,p.CardKind,p.CardUnit);
             }
             // Coalesce bursts of peer changes. Don't rebuild the window, close
             // a dialog or replace the button that is under the user's mouse.
@@ -222,6 +227,7 @@ namespace LaoWuCat
         void EditNickname()
         {
             if(host.Closed||s.Mini)return;
+            if(CardSeated){OpenCards();CardToast("请先离开牌桌再改名");return;}
             if(HasInvitation){Toast("请先处理当前邀请，再修改昵称。");return;}
             bool named=!string.IsNullOrEmpty(s.Nickname),online=s.LanEnabled;
             var c=Dialog(named?"我的局域网名片":"给自己取个昵称",450);

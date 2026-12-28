@@ -83,6 +83,16 @@ namespace LaoWuCat
                 if(args.Contains("fit"))ReviewFit(false);
                 if(args.Contains("grid"))ReviewFit(true);
                 if(args.Contains("skins"))VerifySkins();
+                if(args.Contains("card-ui"))CardUiTests();
+                if(args.Contains("card-process"))CardPeerProcess(args);
+                if(args.Contains("card-invite"))CardInviteTests();
+                if(args.Contains("card-house"))CardHouseTests();
+                if(args.Contains("card-economy"))CardEconomyTests();
+                if(args.Contains("card-landlord"))CardLandlordTests();
+                if(args.Contains("card-texas"))CardTexasTests();
+                if(args.Contains("card-net"))CardNetworkTests();
+                if(args.Contains("card-rooms"))CardRoomTests();
+                if(args.Contains("card-reminder"))CardReminderTests();
                 if(args.Contains("battle"))BattleRuleTests();
                 if(args.Contains("auto"))AutoFightTests();
                 if(args.Contains("transport"))LanTransportTests();

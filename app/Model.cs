@@ -37,6 +37,24 @@ namespace LaoWuCat
         public double? Left,Top,PanelX,PanelY;
         public bool Muted,Stay,Paused,ShowCounter=true,OnTop=true,Hidden,Mini;
         public long Total,Today;
+        // No second mint on load. The lifetime key count is the only source
+        // of typing credit. Only the net result of a completed table is saved.
+        public long CardNet,CardFees;
+        public int CardRounds,CardWins;
+        public string LastCardRound="";
+        [ScriptIgnore] public long CardCoins {get{return Math.Max(0,Total+CardNet);}}
+        internal bool RecordCards(string id,long change,long risk,int fee=0)
+        {
+            Guid g;
+            if(!Guid.TryParseExact(id,"N",out g)||id==LastCardRound||risk<1||risk>CardRules.MaxStake||
+               fee<0||fee>CardRules.TopUnit/2||change< -risk||change>3*CardRules.MaxStake||
+               CardCoins<risk+fee||CardNet+change-fee>MaxTotal)return false;
+            LastCardRound=id;CardNet+=change-fee;
+            CardFees=Math.Min(10*MaxTotal,CardFees+fee);
+            if(CardRounds<Int32.MaxValue)CardRounds++;
+            if(change>0&&CardWins<CardRounds)CardWins++;
+            return true;
+        }
         public bool AutoCheck=true,NewsAlert=true,UnlockAlert=true;
         public string Day="",LastNotice="",LastRelease="";
         public string Nickname="",LastRankSlot="";
@@ -146,7 +164,12 @@ namespace LaoWuCat
             DuelWins=Math.Max(0,DuelWins);DuelLosses=Math.Max(0,DuelLosses);
             RpsWins=Math.Max(0,RpsWins);RpsLosses=Math.Max(0,RpsLosses);RpsDraws=Math.Max(0,RpsDraws);
             Size=Math.Max(72,Math.Min(480,Size));Love=Math.Max(0,Math.Min(100,Love));Gifts &=15;Gift=Math.Max(0,Math.Min(35,Gift));
-            Total=Math.Max(0,Math.Min(MaxTotal,Total));Today=Math.Max(0,Math.Min(Total,Today));
+            Total=Math.Max(0,Math.Min(MaxTotal,Total));
+            CardNet=Math.Max(-Total,Math.Min(MaxTotal,CardNet));
+            CardFees=Math.Max(0,Math.Min(10*MaxTotal,CardFees));
+            CardRounds=Math.Max(0,CardRounds);CardWins=Math.Max(0,Math.Min(CardRounds,CardWins));
+            if(LastCardRound==null||LastCardRound.Length!=32)LastCardRound="";
+            Today=Math.Max(0,Math.Min(Total,Today));
             X=Left??double.NaN;Y=Top??double.NaN;
             if(Days==null) Days=new Dictionary<string,long>();
             if(NewItems==null) NewItems=new List<string>();

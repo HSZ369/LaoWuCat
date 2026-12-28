@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $AppPath,
     [Parameter(Mandatory = $true)] [string] $OutputPath,
-    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')] [string] $Version = '8.3.3',
+    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')] [string] $Version = '8.4.0',
     [switch] $TestBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -33,6 +33,20 @@ function Invoke-SetupCompilation([bool] $Remove) {
     $programTitle = if ($Remove) { '\u8001\u5434\u7684\u732b\u5378\u8f7d\u7a0b\u5e8f' } else { '\u8001\u5434\u7684\u732b\u5b89\u88c5\u7a0b\u5e8f' }
     $applicationHash = Get-ExecutableHash (Join-Path $work 'App.exe')
     $uninstallerHash = if ($Remove) { '' } else { Get-ExecutableHash (Join-Path $work 'LaoWuCatUninstall.exe') }
+    # Embed the original image only in the uninstaller. Locate its exact
+    # byte range there, never assume a fixed compiler resource offset.
+    $heroOffset = 0
+    $heroLength = 0
+    if (!$Remove) {
+        $raw = [Text.Encoding]::GetEncoding(28591)
+        $inner = $raw.GetString([IO.File]::ReadAllBytes((Join-Path $work 'LaoWuCatUninstall.exe')))
+        $hero = $raw.GetString([IO.File]::ReadAllBytes((Join-Path $work 'Hero.png')))
+        $heroOffset = $inner.IndexOf($hero, [StringComparison]::Ordinal)
+        $heroLength = $hero.Length
+        if ($heroLength -eq 0 -or $heroOffset -lt 0 -or $heroOffset -ne $inner.LastIndexOf($hero, [StringComparison]::Ordinal)) {
+            throw 'Setup artwork is missing or ambiguous in the embedded uninstaller.'
+        }
+    }
     [IO.File]::WriteAllText((Join-Path $work 'Package.cs'), @"
 using System.Reflection;
 [assembly: AssemblyTitle("$programTitle")]
@@ -44,15 +58,19 @@ internal static class Package {
     public const string Version = "$Version";
     public const string AppHash = "$applicationHash";
     public const string RemoveHash = "$uninstallerHash";
+#if !REMOVE
+    public const int HeroOffset = $heroOffset;
+    public const int HeroLength = $heroLength;
+#endif
 }
 "@, $utf8)
     $arguments = @('/nologo','/platform:anycpu','/optimize+','/warnaserror+','/codepage:65001','/utf8output',
         "/out:$assembly", '/win32manifest:Setup.manifest', '/resource:Window.xaml,Window.xaml',
-        '/resource:Hero.png,Hero.png', '/r:System.Core.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',
+        '/r:System.Core.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',
         '/r:System.Xaml.dll','/r:Microsoft.CSharp.dll',"/r:$framework\WPF\WindowsBase.dll",
         "/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\PresentationFramework.dll")
     if (Test-Path -LiteralPath (Join-Path $work 'App.ico')) { $arguments += '/win32icon:App.ico' }
-    if ($Remove) { $arguments += '/define:REMOVE' }
+    if ($Remove) { $arguments += @('/define:REMOVE','/resource:Hero.png,Hero.png') }
     else { $arguments += @('/resource:App.exe,App.exe', '/resource:LaoWuCatUninstall.exe,Remove.exe') }
     if ($TestBuild) { $arguments += @('/define:HARNESS', '/target:exe', '/main:PackageChecks') }
     else { $arguments += '/target:winexe' }
@@ -69,7 +87,7 @@ try {
     if ($TestBuild) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Checks.cs') -Destination $work }
     $icon = Join-Path $project 'assets\app.ico'
     if (Test-Path -LiteralPath $icon) { Copy-Item -LiteralPath $icon -Destination (Join-Path $work 'App.ico') }
-    # Keep the same RGBA gift frame, encoded more compactly in both executables.
+    # Share one copy of the original RGBA gift frame across both executables.
     Add-Type -AssemblyName PresentationCore,WindowsBase
     $sheet = [IO.File]::OpenRead((Join-Path $project 'assets\original\gifts.png'))
     try {

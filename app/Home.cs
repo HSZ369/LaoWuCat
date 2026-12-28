@@ -77,6 +77,7 @@ namespace LaoWuCat
             homeProgress=L(body,"",18,280,12,Sub,false,245);
             B(body,273,244,113,45,"去抽奖  ›",()=>Navigate(2,0),Ink,White,14,14);
             L(body,"陪它玩",1,333,17,Ink,true);
+            B(body,83,324,128,36,"棋牌小窗",OpenCards,Ink,White,13,13);
             I(body,"heart",279,338,15,"#EB735D",true);
             L(body,"好感度  "+s.Love+" / 100",299,336,12,Sub,true,106);
             string[] labels={"摸摸头","喂小鱼干","追光点","找礼物"};

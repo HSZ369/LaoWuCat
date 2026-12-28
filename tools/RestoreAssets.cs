@@ -14,7 +14,7 @@ using LaoWuCat;
 
 internal static class RestoreAssets
 {
-    const string Expected="80195835E1EFC326FB4AC7BEA7428F52CAAFE0C08D755BFCFB1828E62B754338";
+    const string Expected="815D0BA68443EB9056107A1A8267AAFD965AEC1C94995997C5EB8839C20AD657";
     sealed class Resource
     {
         public string name {get;set;}
@@ -87,10 +87,10 @@ internal static class RestoreAssets
         try{
             if(args.Length!=2)throw new ArgumentException("Run Restore-Assets.ps1 in the project root.");
             string root=Path.GetFullPath(args[0]),file=args[1];
-            var signed=Protocol.Verify(Protocol.ReadSmall(Path.Combine(root,"release-8.3.3.json"),Protocol.ManifestLimit),
+            var signed=Protocol.Verify(Protocol.ReadSmall(Path.Combine(root,"release-8.4.0.json"),Protocol.ManifestLimit),
                 Protocol.FeedKind,Protocol.PublicFeed);
             var info=new UpdateInfo(signed);
-            if(info.Version!="8.3.3"||info.Sha256!=Expected)throw new InvalidDataException("Unexpected reference package.");
+            if(info.Version!="8.4.0"||info.Sha256!=Expected)throw new InvalidDataException("Unexpected reference package.");
             if(file=="--download"){
                 temporary=Path.Combine(Path.GetTempPath(),"LaoWuCat-assets-"+Guid.NewGuid().ToString("N")+".package");
                 file=temporary;

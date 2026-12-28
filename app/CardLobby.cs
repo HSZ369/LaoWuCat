@@ -1,0 +1,249 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Input;
+
+namespace LaoWuCat
+{
+    partial class Desk
+    {
+        static readonly string[] CardTag={"叫分 · 组队出牌","要牌 · 挑战庄家","看牌 · 加注博弈","抢庄 · 五张亮牛"};
+        static readonly string[] CardAbout={"固定 3 人","2 – 4 人 + 庄家","2 – 4 人","2 – 4 人"};
+        void CardMenu(Canvas c)
+        {
+            CardBanner(c,-1,107);
+            L(c,"我的游戏币",18,12,12,Sea,true);
+            CardCoin(c,17,36,30);
+            cardFunds=Num(c,"",54,30,27,Gold);SetCount(cardFunds,s.CardCoins,155,27);
+            L(c,"每敲 1 次键赚 1 币",18,75,12,White,true);
+            B(c,152,70,68,28,"明细  ›",()=>CardShow("wallet"),"#3432D2A3",White,11,11);
+            L(c,"选择玩法",1,123,16,Ink,true);
+            L(c,"人不够时由 AI 补位",215,126,12,Sub,false,183).TextAlignment=TextAlignment.Right;
+            string[] tint={"#FFE7D2","#DDF4E4","#DBEBFA","#F0E5FC"};
+            string[] ink={"#8F401F","#155A46","#205375","#69408E"};
+            for(int k=0;k<4;k++){
+                int id=k;
+                var t=C(195,108);
+                L(t,CardRules.Names[k],13,10,17.5,ink[k],true);
+                L(t,CardTag[k],13,39,11.5,ink[k],true);
+                L(t,CardAbout[k],13,78,11,ink[k],false);
+                CardFan(t,k,112,29,.72);
+                Tile(c,(k%2)*205,156+k/2*118,t,CardRules.Names[k],()=>ChooseCards(id),tint[k],17);
+            }
+            bool online=presence!=null;
+            Box(c,0,394,400,44,White,13,Faint);
+            Box(c,14,412,8,8,online?Green:"#A0ABA4",4);
+            L(c,online?"局域网在线 · "+Friends.Length+" 位好友":"未上线 · 可以直接和 AI 玩",31,407,12,Sub,true,234);
+            B(c,271,400,121,32,online?"好友在线  ›":"局域网上线",()=>{if(online)CardShow("peers");else CardShow("name");},Soft,Green,10,12);
+        }
+        void CardSetup(Canvas c)
+        {
+            int k=cardChoice;
+            CardBanner(c,k,96);
+            L(c,CardRules.Names[k],17,14,21,White,true);
+            L(c,CardTag[k]+"   /   "+CardAbout[k],18,49,12,Sea,true);
+            B(c,16,66,78,24,"玩法说明",()=>CardShow("rules"),"#27FFFFFF",White,8,11);
+            L(c,"整桌人数",1,104,14,Ink,true);
+            if(k==0)L(c,"一名地主和两名农民",123,106,12,Sub,false,275).TextAlignment=TextAlignment.Right;
+            else L(c,"包含自己、好友和 AI",165,106,12,Sub,false,233).TextAlignment=TextAlignment.Right;
+            if(k==0){
+                Box(c,0,129,400,37,Sea,12);L(c,"3 人桌",0,138,13,Ink,true,400,true);
+            }else Segments(c,new[]{"2 人","3 人","4 人"},cardSize-2,i=>{cardSize=i+2;CardBuild();},127,400);
+            L(c,"选择底注",1,178,14,Ink,true);
+            int recommended=CardRules.Recommend(k,cardSize,s.CardCoins);
+            L(c,recommended==0?"当前推荐友谊局":"按余额推荐 "+F(recommended)+" 币",133,180,12,Green,true,264).TextAlignment=TextAlignment.Right;
+            for(int j=0;j<CardRules.Units.Length;j++){
+                int value=CardRules.Units[j];bool on=value==cardUnit;
+                B(c,(j%4)*101.5,203+j/4*36,95.5,31,value==0?"友谊局":F(value)+" 币",()=>{cardUnit=value;CardBuild();},
+                    on?Ink:White,on?White:Ink,11,12).ToolTip=value==0?"不扣币、不记战绩":"每人另付 "+F(CardRules.Fee(value))+" 币 · 至少需 "+F(CardRules.Need(k,value,cardSize))+" 币";
+            }
+            Box(c,0,277,400,78,cardUnit==0?"#E4F3E9":"#FFF0D6",15);
+            cardInfo=L(c,"",14,288,14,Ink,true,373);
+            L(c,cardUnit==0?"以 2 分为底注，输赢不影响游戏币和战绩。":
+                "最低余额 "+F(CardRules.Need(k,cardUnit,cardSize))+" 币 · 平局也收费，未结算的局免收。",14,320,12,Sub,false,378);
+            RefreshCardLimit();
+            L(c,"每人每次行动有 30 秒，超时由 AI 接手这一步",1,366,12,Sub,false,398,true);
+            bool able=CardRules.Bring(k,cardUnit,cardSize,s.CardCoins)!=0;
+            B(c,0,394,178,44,"和 AI 玩",()=>CardStart(true),Mint,Ink,14,14).IsEnabled=able;
+            B(c,188,394,212,44,"创建好友桌",delegate{
+                CardStart(false);
+                if(CardSeated)CardShow(presence==null?"name":"invite");
+            },Ink,White,14,14).IsEnabled=able;
+        }
+        void RefreshCardLimit()
+        {
+            if(cardInfo==null||cardChoice<0)return;
+            int need=CardRules.Need(cardChoice,cardUnit,cardSize);
+            long stake=CardSeated?table.Stake:CardRules.Bring(cardChoice,cardUnit,cardSize,s.CardCoins);
+            int fee=CardRules.Fee(cardUnit);
+            cardInfo.Text=cardUnit==0?"友谊局 · 不计币":stake==0?"还差 "+F(need-s.CardCoins)+" 币，可改选友谊局":
+                "入场费 "+F(fee)+" 币  ·  含费最多损失 "+F(stake+fee)+" 币";
+            cardInfo.Foreground=Art.B(stake==0?Alert:Ink);
+        }
+        static string SeatName(CardPerson p){return (p.AI?"AI · ":"")+p.Name;}
+        void CardSeats(Canvas c)
+        {
+            var t=table;
+            if(t.People.Length==0){
+                CardBanner(c,cardChoice,112);
+                L(c,"正在连接好友",21,26,17,White,true);L(c,"请稍候…",21,64,13,Sea);
+                B(c,90,359,220,42,"取消连接",delegate{LeaveCards();CardBuild();});return;
+            }
+            Box(c,0,0,400,66,Mint,16);
+            L(c,CardRules.Stakes(cardUnit)+"   ·   "+t.Size+" 人桌",15,9,14,Green,true);
+            cardInfo=L(c,"",15,34,12,Ink,true,278);RefreshCardLimit();
+            if(t.Hosting&&cardChoice!=0){
+                IconButton(c,298,15,35,"min","减少 1 个 AI 席位",()=>t.Resize(t.Size-1),White).IsEnabled=t.Size>Math.Max(2,t.Humans)&&!HasInvitation;
+                IconButton(c,348,15,35,"plus","增加 1 个 AI 席位",()=>t.Resize(t.Size+1),White).IsEnabled=t.Size<4&&!HasInvitation;
+            }
+            L(c,"牌桌成员",1,78,14,Ink,true);
+            L(c,"真人 "+t.Humans+"   /   AI "+(t.Size-t.Humans),212,79,12,Sub,true,186).TextAlignment=TextAlignment.Right;
+            for(int j=0;j<t.Size;j++){
+                int i=j;var person=t.People[i];double y=106+j*56;
+                Box(c,0,y,400,51,i==t.Me?"#E5F2E8":White,13,Faint);
+                Box(c,9,y+5,41,41,person.AI?Soft:"#FFEDBF",21);
+                PetArt(c,8,y+3,43,new Outfit{Skin=person.Skin},5,true);
+                L(c,SeatName(person)+(i==t.Me?"（我）":""),60,y+6,13,Ink,true,210);
+                L(c,(i+1)+" 号  ·  "+(i==0?"房主":person.AI?"自动补位":person.Ready?"已准备":"等待准备"),60,y+26,11,Sub,false,185);
+                if(t.Hosting&&person.AI)B(c,279,y+8,111,35,"邀请好友",CardInvitePage,Soft,Green,10,12).IsEnabled=t.Connected&&!HasInvitation;
+                else L(c,person.AI?"AI":i==0?"房主":person.Ready?"已准备":"未准备",273,y+15,12,person.Ready?Green:Alert,true,113,true);
+            }
+            if(t.Size<4){
+                double y=110+t.Size*56;
+                Paragraph(c,cardChoice==0?"邀请两位好友一起玩，也可以留一个位置给 AI。":
+                    "好友入座会替换 AI。调整座位数后，请所有人重新确认准备。",12,y,375,12);
+            }
+            L(c,HasInvitation?"邀请已送达后等待好友确认":t.Status,0,338,12,Sub,false,400,true);
+            L(c,t.Hosting?"房主发牌，好友都准备好后即可开局":"确认准备后，房主可以发牌。每局需重新准备。",0,360,11.5,Sub,false,400,true);
+            if(t.Hosting){
+                bool pending=presence!=null&&presence.CardInvitation;
+                B(c,0,394,160,44,pending?"取消邀请":"邀请好友",delegate{
+                    if(pending){presence.Cancel();CardBuild();}else CardInvitePage();
+                },Mint,Ink,14,13).IsEnabled=pending||t.CanInvite;
+                B(c,170,394,230,44,t.CanStart?"开始游戏":"等待准备",()=>{if(!t.Begin())CardToast("请等所有人准备好");},Ink,White,14,14).IsEnabled=t.CanStart&&!HasInvitation;
+            }else{
+                B(c,0,394,126,44,"离开牌桌",CardBack,Soft,Ink,14,13);
+                CardReadyButton(c,136,394,264,44,false);
+            }
+        }
+        void CardReadyButton(Canvas c,double x,double y,double w,double h,bool again)
+        {
+            var t=table;
+            B(c,x,y,w,h,t.Pending?"同步中…":t.Ready?"取消准备":again?"准备下一局":"我准备好了",
+                ()=>{if(!t.ToggleReady())CardToast("无法准备，请确认连接和余额");},
+                t.Ready?Mint:Ink,t.Ready?Ink:White,13,13).IsEnabled=t.Connected&&!t.Pending&&(t.Ready||t.Stake>0);
+        }
+        void CardInvitePage(){CardShow(presence==null?"name":"invite");}
+        string CardFriendKey()
+        {
+            if(presence==null)return "";
+            return (presence.Outgoing==null?"":presence.Outgoing.Id)+"|"+ServiceError+"|"+
+                string.Join(";",Friends.Select(p=>p.Id+p.Name+p.Skin+p.Busy+presence.CanCards(p.Id)));
+        }
+        void CardFriends(Canvas c,bool inviting)
+        {
+            cardPeers=CardFriendKey();
+            var peers=Friends.Where(p=>!inviting||!table.Has(p.Id)).OrderBy(p=>p.Busy).ThenBy(p=>p.Name).ToArray();
+            bool outgoing=presence!=null&&presence.Outgoing!=null;
+            L(c,outgoing?"邀请中 · "+presence.Outgoing.Name:"同一局域网   ·   "+peers.Length+" 位好友",18,55,13,Green,true,228);
+            if(outgoing&&inviting)B(c,249,48,103,29,"取消邀请",delegate{presence.Cancel();CardBuild();},Peach,Alert,10,12);
+            if(peers.Length==0){
+                ArtCat(c,184,158,86);
+                L(c,"暂无可邀请的好友",10,221,16,Ink,true,348,true);
+                Paragraph(c,ServiceError!=""?ServiceError:"请好友也升级到 8.4.0，在同一局域网内上线。等待期间可先和 AI 玩。",42,259,285,13);
+            }else{
+                var scroll=A(c,new ScrollViewer{Height=278,Width=342,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Template=scrollTemplate},14,85);
+                var list=C(330,Math.Max(278,peers.Length*61));scroll.Content=list;
+                int i=0;
+                foreach(var who in peers){
+                    var p=who;double y=i++*61;
+                    bool enabled=presence!=null&&presence.CanCards(p.Id);
+                    bool sent=outgoing&&presence.Outgoing.Id==p.Id;
+                    Box(list,0,y,329,55,Soft,13);PetArt(list,7,y+3,48,new Outfit{Skin=p.Skin},5,true);
+                    L(list,p.Name,64,y+7,13,Ink,true,157);L(list,p.Busy?"忙碌中":!enabled?"等待连接或升级":"可邀请",64,y+28,11,enabled?Green:Sub,true,152);
+                    if(inviting){
+                        B(list,224,y+10,95,35,sent?"取消邀请":"邀请",delegate{
+                            if(presence==null||!CardSeated)return;
+                            if(sent)presence.Cancel();
+                            else if(table.CanInvite&&!HasInvitation)presence.InviteCards(p.Id,cardChoice,cardUnit);
+                            CardBuild();
+                        },sent?Peach:Ink,sent?Alert:White,10,12).IsEnabled=sent||!HasInvitation&&enabled&&!p.Busy&&table.CanInvite;
+                    }else L(list,enabled?"支持棋牌":"待确认",227,y+17,12,Sub,true,96,true);
+                }
+            }
+            B(c,16,375,336,40,inviting?"回到牌桌":"选择玩法",()=>CardShow(""));
+        }
+        void CardNameSheet(Canvas c)
+        {
+            L(c,"你的局域网昵称",20,74,14,Ink,true);
+            Box(c,18,105,332,47,White,12,"#9BCDAD");
+            var name=A(c,new TextBox{FontSize=15,Foreground=Art.B(Ink),Background=Brushes.Transparent,BorderThickness=new Thickness(0),
+                Width=310,Height=38,VerticalContentAlignment=VerticalAlignment.Center,MaxLength=24,Text=s.Nickname??""},28,109);
+            AutomationProperties.SetName(name,"棋牌昵称");
+            name.Loaded+=delegate{name.Focus();name.SelectAll();};
+            var hint=Paragraph(c,"1 至 12 个字符，支持汉字、字母、数字和 - _ ·",20,161,326,12);
+            Box(c,17,217,334,116,Soft,15);
+            I(c,"info",31,232,16,Green);L(c,"只在可信的局域网上线",54,230,13,Green,true);
+            Paragraph(c,"同网段会显示你的昵称、战力、忙闲和敲键次数，不会发送按键内容。下次启动自动上线，可在对战页下线。",32,257,302,12,Ink);
+            Action join=delegate{
+                string clean=Leaderboard.CleanName(name.Text);
+                if(clean==""){hint.Text="需要有效昵称，至少含一个汉字、字母或数字。";hint.Foreground=Art.B(Alert);name.Focus();return;}
+                if(HasInvitation){CardToast("请先处理当前邀请");return;}
+                promptName=false;s.Nickname=clean;s.LanEnabled=true;host.Save();ConnectLobby();RefreshPresence();
+                if(CardSeated)table.Rename(clean);
+                if(IsVisible&&!modal)Build();
+                if(presence==null){CardShow("");CardToast("局域网暂时不可用，可以先玩 AI 局");return;}
+                CardShow(CardSeated?"invite":"peers");
+            };
+            name.KeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Enter){e.Handled=true;join();}};
+            B(c,16,374,118,41,"稍后",()=>CardShow(""),Soft,Ink);
+            B(c,144,374,208,41,"保存并上线",join);
+        }
+        void CardOverlay(Canvas win)
+        {
+            string sheet=cardSheet;
+            Box(win,0,0,432,504,"#90102D29",23);
+            var c=A(win,C(368,432),32,36);Box(c,0,0,368,432,Paper,19);
+            string title=sheet=="wallet"?"游戏币明细":sheet=="rules"?"玩法说明 · "+CardRules.Names[cardChoice]:
+                sheet=="name"?"局域网上线":sheet=="invite"?"邀请好友":sheet=="peers"?"在线好友":sheet=="leave"?"离开牌桌":
+                sheet=="record"?"本局记录":sheet=="raise"?"调整下注":"牌局详情";
+            L(c,title,18,14,17,Ink,true,297);
+            IconButton(c,321,9,34,"close","返回牌桌",()=>CardShow(""),Soft);
+            if(sheet=="name"){CardNameSheet(c);return;}
+            if(sheet=="invite"||sheet=="peers"){CardFriends(c,sheet=="invite");return;}
+            if(sheet=="leave"){
+                ArtCat(c,184,127,117);bool live=CardsPlaying;
+                L(c,live?"这局还没结束":"要离开当前牌桌吗？",12,202,18,Ink,true,344,true);
+                Paragraph(c,live?"现在离开，整桌本局作废，不结算游戏币。想暂时收起窗口，可以最小化，超时会由 AI 帮你行动。":
+                    table.Hosting?"离开会关闭房间，下一局需要重新邀请好友。":"离开后其他玩家可以继续组桌。",32,246,301,13);
+                B(c,16,374,163,41,"离开牌桌",delegate{
+                    LeaveCards();
+                    if(!cardBackHome)HideCards();else CardBuild();
+                },Peach,Alert);
+                B(c,189,374,163,41,"继续留在牌桌",()=>CardShow(""));
+                return;
+            }
+            if(sheet=="wallet"){
+                Box(c,17,58,334,92,Ink,15);
+                L(c,CardsPlaying&&table.Fee>0?"可用余额 · 本局预留入场费 "+F(table.Fee)+" 币":"当前可用",34,72,12,Sea,true);CardCoin(c,32,101,28);
+                Num(c,F(VisibleCoins),69,91,VisibleCoins>999999999?21:27,Gold);
+                string[] fields={"累计敲键收入","牌局输赢","已付入场费","计币局战绩"};
+                string[] vals={"+"+F(s.Total),CardRules.Signed(s.CardNet+s.CardFees),CardRules.Signed(-s.CardFees),F(s.CardRounds)+" 局  /  "+F(s.CardWins)+" 胜"};
+                for(int i=0;i<4;i++){
+                    L(c,fields[i],21,159+29*i,13,Sub);
+                    L(c,vals[i],125,158+29*i,14,Ink,true,220).TextAlignment=TextAlignment.Right;
+                }
+                Paragraph(c,"敲 1 次赚 1 币，含历史累计。每人另付半个底注，平局也收，友谊局和作废局免费。只在结算时扣费。游戏币不可充值、转让或提现，不影响榜单和抽奖券。",21,283,325,12.5);
+            }else if(sheet=="rules"){
+                Paragraph(c,CardRules.Explain(cardChoice),19,57,329,13,Ink);
+                Paragraph(c,"每次行动限时 30 秒。超时由 AI 代行一步，断线前未结算的牌局作废。",19,323,329,12,Green);
+            }else if(sheet=="record"){CardRecord(c);return;}
+            else if(sheet=="raise"){CardRaise(c);return;}
+            B(c,16,374,336,41,"知道了",()=>CardShow(""));
+        }
+    }
+}

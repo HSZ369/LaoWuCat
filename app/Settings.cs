@@ -94,7 +94,9 @@ namespace LaoWuCat
         {
             popups.HideRelease();
             if(news==null)return;
-            if(news.HasUpdate&&s.AnnouncedRelease!=news.ReleaseId)s.NextUpdateReminderUtc=DateTime.UtcNow.AddDays(1).Ticks;
+            if(!news.HasUpdate)s.NextUpdateReminderUtc=0;
+            else if(s.AnnouncedRelease!=news.ReleaseId||s.NextUpdateReminderUtc<=DateTime.UtcNow.Ticks)
+                s.NextUpdateReminderUtc=NextReminder(DateTime.UtcNow);
             s.LastNotice=s.AnnouncedNotice=news.NoticeId;s.LastRelease=s.AnnouncedRelease=news.ReleaseId;host.Save();
         }
         bool SeeingNews {get{return page==4&&sub==1&&!s.Mini&&IsVisible&&WindowState!=WindowState.Minimized;}}
@@ -245,7 +247,8 @@ namespace LaoWuCat
         }
         bool GameAllowsUpdate()
         {
-            string reason=HasInvitation?"请先处理对战邀请，再更新桌宠。":
+            string reason=CardSeated?"牌桌仍在使用，请先离开牌桌再更新。":
+                HasInvitation?"请先处理对战邀请，再更新桌宠。":
                 ArenaLive?"房间仍在使用，请先到「对战」离开房间再更新。":null;
             if(reason==null)return true;
             if(Updating)updateMessage=reason;

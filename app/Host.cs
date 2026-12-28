@@ -85,6 +85,7 @@ namespace LaoWuCat
             Pet.OpenRanks+=delegate{Panel.OpenRanks(0);};
             Pet.OpenChats+=Panel.OpenChats;
             Pet.OpenPractice+=Panel.StartPractice;
+            Pet.OpenCards+=Panel.OpenCards;
             Pet.Changed+=delegate{dirty=true;Panel.FromPet();};
             Pet.Quit+=Quit;
             Counter.Released+=OnKey;
@@ -152,6 +153,7 @@ namespace LaoWuCat
                 case "skins":Open(1,0);break;
                 case "new-skins":OpenSkinGallery();break;
                 case "closet":Open(1,1);break;
+                case "cards":Panel.OpenCards();break;
                 case "practice":Panel.StartPractice();break;
                 case "duel":Open(5,0);break;
                 case "rank":Panel.OpenRanks(0);break;
@@ -225,7 +227,7 @@ namespace LaoWuCat
         {
             if(closed)return;closed=true;
             pulse.Stop();network.Stop();Counter.Dispose();
-            Panel.StopSocial();Panel.CloseArena();Panel.StopChecks();
+            Panel.StopCards();Panel.StopSocial();Panel.CloseArena();Panel.StopChecks();
             Save();Pet.Close();Panel.Close();
             if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
             if(ico!=null)ico.Dispose();

@@ -48,6 +48,7 @@ namespace LaoWuCat
         {
             if(host.Closed)return;
             if(RpsLive){host.Open(5,3);return;}
+            if(CardSeated){OpenCards();CardToast("请先离开牌桌");return;}
             if(HasInvitation||ArenaLive||Updating||choosingUpdate){
                 Toast(HasInvitation?"请先处理好友邀请":ArenaLive?"请先离开当前房间":"更新完成后再练习");return;
             }

@@ -17,6 +17,7 @@ namespace LaoWuCat
         private const string Windows = "M2,3 L22,3 22,21 2,21Z M2,9 L22,9 M9,9 L9,21";
         private const string Shirt = "M8 3 L3 5 1 11 5 12 6 10 6 21 18 21 18 10 19 12 23 11 21 5 16 3 Q12 10 8 3Z";
         private const string CatHead = "M4 10 L4 3 10 7 Q12 6 14 7 L20 3 20 10 Q25 21 12 21 Q-1 21 4 10Z M8 12 L8 13 M16 12 L16 13 M11 16 Q12 17 13 16";
+        private const string Deck = "M10,5 L21,5 21,21 10,21 Z M15.5,9 L18,13 15.5,17 13,13 Z M7,18 L5,19 1,4 13,1 13,2";
         private const string Fish = "M2,12 C8,4 14,4 19,12 C14,20 8,20 2,12 Z M18,12 L23,7 23,17Z M8,11 L8,12";
         private const string Gift = "M2,8 L22,8 22,13 2,13Z M4,13 L4,21 20,21 20,13 M12,8 L12,21 M12,8 C-1,9 7,-5 12,8 C17,-5 25,9 12,8";
         private const string Pin = "M6,2 L18,2 M8,2 L8,10 4,14 4,15 20,15 20,14 16,10 16,2 M12,15 L12,23";
@@ -134,6 +135,7 @@ namespace LaoWuCat
             Add(Menu,Shirt,"装饰衣橱","试戴 · 搭配","closet",false);
             Divider(Menu);
             Add(Menu,PetChrome.Paw,"AI 对练","单机开打","practice",false);
+            Add(Menu,Deck,"棋牌小窗","好友 / AI","cards",false);
             Add(Menu,Fish,"局域网对战",data.LanEnabled?"在线好友":"邀请对战","duel",false);
             Add(Menu,Chat,"好友消息",data.UnreadChatCount>0?data.UnreadChatCount+" 条未读":"局域网私聊","chat",data.UnreadChatCount>0);
             Add(Menu,Chart,"敲键排行榜","日 · 周 · 总","rank",false);
@@ -166,6 +168,7 @@ namespace LaoWuCat
             }
             Add(Menu,Shirt,"装饰衣橱","试戴 · 搭配","closet",false);
             Add(Menu,PetChrome.Paw,"AI 对练","单机开打","practice",false);
+            Add(Menu,Deck,"棋牌小窗","好友 / AI","cards",false);
             Add(Menu,Fish,"局域网对战",data.LanEnabled?"在线好友":"邀请对战","duel",false);
             Add(Menu,Chat,"好友消息",data.UnreadChatCount>0?data.UnreadChatCount+" 条未读":"局域网私聊","chat",data.UnreadChatCount>0);
             Add(Menu,Chart,"敲键排行榜","日 · 周 · 总","rank",false);

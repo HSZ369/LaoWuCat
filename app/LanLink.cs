@@ -14,7 +14,8 @@ namespace LaoWuCat
 {
     // One invitation, one private IPv4 interface, one authenticated peer.
     // LAN presence is a separate, opt-in service. This link carries only match data.
-    // HMAC authenticates messages. The game data itself is not encrypted.
+    // HMAC authenticates each frame. Card tables additionally require an
+    // encrypted stream. Older duels and RPS use their original wire format.
     internal sealed class LanLink : IDisposable
     {
         const int BasePort=54272, MaxQueue=16, MaxMessagesPerSecond=48;
@@ -37,6 +38,16 @@ namespace LaoWuCat
         internal bool OfferWardrobe;
         internal bool PeerWardrobe {get;private set;}
         internal bool IsRps {get;set;}
+        internal bool IsStopped {get{return stopped;}}
+        CardFrames cards;
+        internal void UseCardFrames()
+        {
+            lock(gate){
+                if(started||stopped||cards!=null||IsRps||OfferWardrobe)
+                    throw new InvalidOperationException("此连接无法用于牌桌，请重新邀请。");
+                cards=new CardFrames();
+            }
+        }
 
         readonly object gate=new object();
         readonly Queue<byte[]> outgoing=new Queue<byte[]>();
@@ -261,10 +272,16 @@ namespace LaoWuCat
         }
         internal bool Send(string data)
         {
-            if(string.IsNullOrEmpty(data)||data.Length>255||data.Any(c=>c<32||c>126))return false;
+            byte[] bytes;
+            if(cards!=null){
+                if(!CardFrames.Encode(data,out bytes))return false;
+            }else{
+                if(string.IsNullOrEmpty(data)||data.Length>255||data.Any(c=>c<32||c>126))return false;
+                bytes=Encoding.ASCII.GetBytes(data);
+            }
             lock(gate){
                 if(stopped||!ready||outgoing.Count>=MaxQueue)return false;
-                outgoing.Enqueue(Encoding.ASCII.GetBytes(data));
+                outgoing.Enqueue(bytes);
                 return true;
             }
         }
@@ -312,6 +329,7 @@ namespace LaoWuCat
                 if(handler!=null)handler();
                 Pump(current,challenge);
             }catch(InvalidDataException){reason="联机校验未通过，请使用同一版本并重新邀请。";}
+            catch(CryptographicException){reason="联机加密校验失败，请重新邀请。";}
             catch(TimeoutException ex){reason=ex.Message;}
             catch(SocketException){if(!ready&&hosting)reason="网络已变化，请重新创建房间。";}
             catch(EndOfStreamException){}
@@ -320,6 +338,7 @@ namespace LaoWuCat
             finally{
                 bool signal=Stop();
                 Array.Clear(key,0,key.Length);
+                if(cards!=null)cards.Dispose();
                 var handler=Closed;
                 if(signal&&handler!=null){try{handler(reason);}catch(Exception){}}
             }
@@ -409,12 +428,13 @@ namespace LaoWuCat
         }
         byte[] Handshake(Socket socket,long until)
         {
-            byte[] mine=Magic.Concat(RandomBytes(16)).ToArray();
+            byte[] mine=(cards==null?Magic:cards.Hello()).Concat(RandomBytes(16)).ToArray();
             // The guest sends no application data unless the host has given
             // the expected preamble. The invitation key never goes on the wire.
             if(hosting)Write(socket,mine);
             byte[] other=Read(socket,mine.Length,until);
-            if(!other.Take(Magic.Length).SequenceEqual(Magic))throw new InvalidDataException();
+            if(cards!=null)cards.Identify(other);
+            else if(!other.Take(Magic.Length).SequenceEqual(Magic))throw new InvalidDataException();
             byte[] challenge=hosting?mine.Concat(other).ToArray():other.Concat(mine).ToArray();
             if(!hosting)Write(socket,mine);
             byte[] guest=Tag(1,challenge,0,new byte[0]),host=Tag(2,challenge,0,new byte[0]);
@@ -424,16 +444,20 @@ namespace LaoWuCat
         }
         void WriteFrame(Socket socket,byte[] challenge,uint sequence,byte[] data)
         {
-            byte[] packet=new byte[1+data.Length+32];
-            packet[0]=(byte)data.Length;data.CopyTo(packet,1);
-            Tag((byte)(hosting?3:4),challenge,sequence,data).CopyTo(packet,1+data.Length);
+            int header=cards==null?1:2;
+            if(cards!=null&&data.Length!=0)data=cards.Seal(data);
+            byte[] packet=new byte[header+data.Length+32];
+            packet[0]=(byte)data.Length;
+            if(cards!=null)packet[1]=(byte)(data.Length>>8);
+            data.CopyTo(packet,header);
+            Tag((byte)(hosting?3:4),challenge,sequence,data).CopyTo(packet,header+data.Length);
             Write(socket,packet);
         }
         void Pump(Socket socket,byte[] challenge)
         {
             uint tx=0,rx=0;
             long active=clock.ElapsedMilliseconds,sent=active,received=active,window=active;
-            int count=0;
+            int count=0,bytes=0;
             bool first=true;
             // Four initial empty frames are reserved for wardrobe v1.
             // With the original 5 s idle period and 18 s connection limit,
@@ -457,21 +481,31 @@ namespace LaoWuCat
                 }
                 if(!socket.Poll(data==null?40000:0,SelectMode.SelectRead))continue;
                 long until=clock.ElapsedMilliseconds+handshakeMs;
-                int length=Read(socket,1,until)[0];
+                byte[] header=Read(socket,cards==null?1:2,until);
+                int length=header[0];
+                if(cards!=null){
+                    length|=header[1]<<8;
+                    if(length>CardFrames.MaxWire||length!=0&&length<=LanChatCrypto.Header)throw new InvalidDataException();
+                }
                 byte[] message=Read(socket,length,until);
                 Verify(Read(socket,32,until),Tag((byte)(hosting?4:3),challenge,checked(rx++),message));
                 received=clock.ElapsedMilliseconds;
-                if(received-window>=1000){window=received;count=0;}
-                if(++count>MaxMessagesPerSecond)throw new InvalidDataException();
+                if(received-window>=1000){window=received;count=bytes=0;}
+                if(++count>MaxMessagesPerSecond||(bytes+=length)>512*1024)throw new InvalidDataException();
                 if(length==0)continue; // Heartbeats do not keep an abandoned room open.
                 if(first){
                     PeerWardrobe=OfferWardrobe&&rx>wardrobeV1;
                     first=false;
                 }
-                if(message.Any(b=>b<32||b>126))throw new InvalidDataException();
+                string text;
+                if(cards!=null)text=cards.Open(message);
+                else{
+                    if(message.Any(b=>b<32||b>126))throw new InvalidDataException();
+                    text=Encoding.ASCII.GetString(message);
+                }
                 active=received;
                 var handler=Received;
-                if(!stopped&&handler!=null)handler(Encoding.ASCII.GetString(message));
+                if(!stopped&&handler!=null)handler(text);
             }
         }
 

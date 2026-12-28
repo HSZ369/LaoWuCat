@@ -17,7 +17,7 @@ namespace LaoWuCat
             if(disposed||card!=null||info==null||!info.HasUpdate)return false;
             var view=card=new Card("发现新版本",294);
             var c=view.Body;
-            Header(c,"老吴的猫有更新",false);
+            Header(c,"建议更新到新版本",false);
             Box(c,16,47,308,78,14,null).Background=Art.Fade("#133D37","#20765B",12);
             Portrait(c,new LanPlayer{Skin=skin},27,56,60,"#FFEAB8");
             Text(c,"新版本  v"+info.Version,99,56,213,17,White,true);
@@ -30,7 +30,7 @@ namespace LaoWuCat
             intro.TextWrapping=TextWrapping.Wrap;intro.LineHeight=20;intro.MaxHeight=61;
             Text(c,"自动保存进度，只重启桌宠",18,209,204,12,Sub);
             ButtonAt(c,226,201,98,32,"查看详情",()=>{Close(null);details();},null,Green);
-            ButtonAt(c,16,241,122,37,"稍后提醒",()=>{Close(null);later();},"#EDF2EE",Ink).ToolTip="2 小时后再提醒";
+            ButtonAt(c,16,241,122,37,"稍后提醒",()=>{Close(null);later();},"#EDF2EE",Ink).ToolTip=Host.CheckMinutes+" 分钟后再提醒";
             ButtonAt(c,148,241,176,37,"立即更新",()=>{Close(null);install();});
             HasRelease=true;
             Present(view,45);
@@ -41,27 +41,44 @@ namespace LaoWuCat
     partial class Desk
     {
         bool checkedSubscription;
+        static long NextReminder(DateTime utc)
+        {
+            return utc.AddMinutes(Host.CheckMinutes).Ticks;
+        }
         void PostponeDuringPlay()
         {
-            if(!popups.HasRelease)return;
+            // Keep the existing deadline. Interrupting a card must not replace
+            // the user's snooze or trigger another card before it expires.
             popups.HideRelease();
-            s.NextUpdateReminderUtc=DateTime.UtcNow.AddMinutes(5).Ticks;
-            host.Save();
         }
         internal void RemindUpdate(DateTime utc)
         {
             var info=news;
-            if(host.Closed||!checkedSubscription||info==null||!info.HasUpdate||!s.NewsAlert||!s.AutoCheck||
-                checking||SeeingNews||BusyHere||HasInvitation||popups.HasRelease||popups.HasRank||
-                popups.HasInvite||popups.HasChat||(IsVisible&&modal))return;
-            if(info.ReleaseId==s.AnnouncedRelease&&s.NextUpdateReminderUtc>utc.Ticks&&
-                s.NextUpdateReminderUtc<=utc.AddDays(2).Ticks)return;
+            if(host.Closed||stop.IsCancellationRequested||!checkedSubscription||info==null)return;
+            if(!info.HasUpdate){
+                popups.HideRelease();
+                if(s.NextUpdateReminderUtc!=0){s.NextUpdateReminderUtc=0;host.Save();}
+                return;
+            }
+            if(!s.NewsAlert||!s.AutoCheck||SeeingNews||BusyHere||HasInvitation){
+                popups.HideRelease();
+                return;
+            }
             string id=info.ReleaseId;
+            if(popups.HasRelease&&s.AnnouncedRelease!=id)popups.HideRelease();
+            if(checking||popups.HasRelease||popups.HasRank||popups.HasInvite||popups.HasChat||(IsVisible&&modal))return;
+            if(id==s.AnnouncedRelease&&s.NextUpdateReminderUtc>utc.Ticks){
+                // Older builds stored two-hour or one-day delays. Clamp once
+                // instead of postponing on every poll or every one-second pulse.
+                long next=NextReminder(utc);
+                if(s.NextUpdateReminderUtc>next){s.NextUpdateReminderUtc=next;host.Save();}
+                return;
+            }
             Func<bool> same=()=>!host.Closed&&news!=null&&news.HasUpdate&&news.ReleaseId==id;
             Action later=delegate{
                 if(!same())return;
-                s.NextUpdateReminderUtc=DateTime.UtcNow.AddHours(2).Ticks;host.Save();
-                popups.Message("将在 2 小时后再次提醒你更新。");
+                s.NextUpdateReminderUtc=NextReminder(DateTime.UtcNow);host.Save();
+                popups.Message("将在 "+Host.CheckMinutes+" 分钟后再次提醒你更新。");
             };
             Action details=delegate{if(!host.Closed)host.Open(4,1);};
             Action install=delegate{
@@ -73,7 +90,7 @@ namespace LaoWuCat
             if(!popups.ShowRelease(info,s.Skin,later,details,install))return;
             s.AnnouncedNotice=info.NoticeId;
             s.AnnouncedRelease=id;
-            s.NextUpdateReminderUtc=utc.AddDays(1).Ticks;host.Save();
+            s.NextUpdateReminderUtc=NextReminder(utc);host.Save();
         }
     }
 }

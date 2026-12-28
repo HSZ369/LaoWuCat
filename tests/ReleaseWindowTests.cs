@@ -60,20 +60,26 @@ namespace LaoWuCat
                 CheckPopupWindow(card.VisiblePopup);
                 Check(!p.IsVisible&&card.HasRelease&&TextOn(card.VisiblePopup,next.Version),"tray mode receives version card");
                 PopupShot(card.VisiblePopup,"test-update");
+                DateTime click=DateTime.UtcNow;
                 Click(card.VisiblePopup,"稍后提醒");var saved=h.Data.Load();
                 Check(!card.HasRelease&&!p.IsVisible&&saved.AnnouncedRelease==next.ReleaseId&&
-                    saved.NextUpdateReminderUtc>=now.AddHours(2).Ticks,"two-hour snooze persisted with version");
+                    saved.NextUpdateReminderUtc>=click.AddMinutes(15).Ticks&&
+                    saved.NextUpdateReminderUtc<=DateTime.UtcNow.AddMinutes(15).Ticks,"15-minute snooze persisted with version");
                 Click(card.VisiblePopup,"关闭");
-                p.RemindUpdate(now.AddMinutes(119));Check(!card.HasRelease,"no reminder before snooze elapses");
-                p.RemindUpdate(now.AddMinutes(121));Check(card.HasRelease,"reminder returns");
+                var due=new DateTime(saved.NextUpdateReminderUtc,DateTimeKind.Utc);
+                p.RemindUpdate(due.AddTicks(-1));Check(!card.HasRelease,"no reminder before snooze elapses");
+                p.RemindUpdate(due);Check(card.HasRelease,"reminder returns at deadline");
                 Click(card.VisiblePopup,"查看详情");
                 Check(!card.HasRelease&&p.IsVisible&&TextOn(p,"立即更新")&&h.S.LastRelease==next.ReleaseId,"details open the embedded update panel");
+                due=new DateTime(h.S.NextUpdateReminderUtc,DateTimeKind.Utc);
+                p.RemindUpdate(due);Check(!card.HasRelease,"no second reminder over the open update page");
                 Click(p,"隐藏到托盘");
-                p.RemindUpdate(now.AddHours(4));Check(!card.HasRelease,"no repeated 15-minute alerts");
-                p.TestNotices(sample("90.2.2"));p.RemindUpdate(now);Pump(40);
+                p.RemindUpdate(due);Check(card.HasRelease,"read release returns after 15 minutes while hidden");
+                Click(card.VisiblePopup,"关闭");
+                p.TestNotices(sample("90.2.2"));p.RemindUpdate(due);Pump(40);
                 Check(card.HasRelease&&TextOn(card.VisiblePopup,"90.2.2"),"newer version overrides old delay");
-                Click(card.VisiblePopup,"关闭");p.RemindUpdate(now.AddHours(23));Check(!card.HasRelease,"close dismisses for 24 hours");
-                p.RemindUpdate(now.AddHours(25));Check(card.HasRelease,"next day still discoverable");
+                Click(card.VisiblePopup,"关闭");p.RemindUpdate(due.AddMinutes(14));Check(!card.HasRelease,"close respects the reminder interval");
+                p.RemindUpdate(due.AddMinutes(15));Check(card.HasRelease,"closed recommendation repeats after 15 minutes");
                 Click(card.VisiblePopup,"立即更新");
                 AwaitDuel(()=>TextOn(p,"更新未完成"),"install button invokes verified embedded download");
                 Check(!card.HasRelease&&p.IsVisible&&!h.Closed&&!Directory.Exists(Path.Combine(dir,"Updates","Downloads")),
