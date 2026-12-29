@@ -131,7 +131,7 @@ namespace LaoWuCat
         bool CanOpenRoom()
         {
             if(GamesBlocked)return false;
-            if(CardSeated){OpenCards();CardToast("请先离开牌桌");return false;}
+            if(CardSeated||ArcadeOpen){OpenCards();CardToast("请先离开当前游戏");return false;}
             if(HasInvitation){Toast("请先处理当前的对战邀请。");return false;}
             if(string.IsNullOrEmpty(s.Nickname)){EditNickname();return false;}
             if(Updating||choosingUpdate){Toast("更新完成后再创建或加入房间。");return false;}
@@ -212,7 +212,7 @@ namespace LaoWuCat
         internal void StartPractice()
         {
             if(GamesBlocked)return;
-            if(CardSeated){OpenCards();CardToast("请先离开牌桌");return;}
+            if(CardSeated||ArcadeOpen){OpenCards();CardToast("请先离开当前游戏");return;}
             if(host.Closed)return;
             if(HasInvitation){host.Open(5,0);Toast("请先处理当前的对战邀请。");return;}
             if(RpsLive){host.Open(5,3);Toast("正在猜拳，请先完成本局");return;}

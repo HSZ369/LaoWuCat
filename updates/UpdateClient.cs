@@ -410,17 +410,17 @@ namespace LaoWuCat
             catch (FileNotFoundException) { return null; }
         }
 
-        private static UpdateInfo FromVerifiedFeed(SignedPayload value)
+        private static bool HasBuiltInPublicSource()
         {
             // Importing the same signed URL must work for early subscribers.
             // An import alone cannot grant this capability to another build.
-            bool builtIn = false;
-            if (value.Required && value.Url == Protocol.PublicFeed)
-            {
-                try { builtIn = LoadSource(false) == Protocol.PublicFeed; }
-                catch (InvalidDataException) { } // Invalid embedded channel: ordinary update only.
-            }
-            return new UpdateInfo(value, builtIn);
+            try { return LoadSource(false) == Protocol.PublicFeed; }
+            catch (InvalidDataException) { return false; }
+        }
+
+        private static UpdateInfo FromVerifiedFeed(SignedPayload value)
+        {
+            return new UpdateInfo(value, value.Required && value.Url == Protocol.PublicFeed && HasBuiltInPublicSource());
         }
 
         // An offline read never initiates a request, and never returns unverified text.
@@ -706,23 +706,30 @@ namespace LaoWuCat
             }
         }
 
-        internal static async Task<byte[]> FetchManifestAsync(string source, CancellationToken cancellation)
+        internal static async Task<byte[]> FetchManifestAsync(string source, CancellationToken cancellation,
+            bool manual = false)
         {
             if (source!=Protocol.PublicFeed)
                 return await ReadManifestAsync(source,cancellation).ConfigureAwait(false);
             SignedPayload previous=null;
             lock (Gate) { if (LoadSource(true)==source)previous=ReadCacheFile(source); }
-            return await BestFeedAsync(PublicHttp.Value,previous,cancellation).ConfigureAwait(false);
+            return await BestFeedAsync(PublicHttp.Value,previous,cancellation,manual && HasBuiltInPublicSource())
+                .ConfigureAwait(false);
         }
 
         public static Task<UpdateInfo> CheckAsync() { return CheckAsync(CancellationToken.None); }
 
-        public static async Task<UpdateInfo> CheckAsync(CancellationToken cancellation)
+        public static Task<UpdateInfo> CheckAsync(CancellationToken cancellation)
+        {
+            return CheckAsync(cancellation, false);
+        }
+
+        internal static async Task<UpdateInfo> CheckAsync(CancellationToken cancellation, bool manual)
         {
             string source = LoadSource(true);
             if (source.Length == 0)
                 throw new InvalidOperationException("尚未配置更新源，请导入作者提供的 .lwsource 文件。");
-            byte[] bytes = await FetchManifestAsync(source, cancellation).ConfigureAwait(false);
+            byte[] bytes = await FetchManifestAsync(source, cancellation, manual).ConfigureAwait(false);
             var feed = Protocol.Verify(bytes, Protocol.FeedKind, source);
             lock (Gate)
             {

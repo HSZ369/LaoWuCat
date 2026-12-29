@@ -22,12 +22,12 @@ namespace LaoWuCat
         static readonly LanPlayer[] Nobody=new LanPlayer[0];
         bool ViewingArena {get{return IsVisible&&!s.Mini&&page==5&&WindowState!=WindowState.Minimized;}}
         bool GamesBlocked {get{return RequiredPending||RequiredLocked;}}
-        bool BusyHere {get{return GamesBlocked||ArenaLive||CardSeated||Updating||choosingUpdate||host.Closed;}}
+        bool BusyHere {get{return GamesBlocked||ArenaLive||CardSeated||ArcadeOpen||Updating||choosingUpdate||host.Closed;}}
         // Results are enqueued on the socket worker. Give the final messages
         // time to leave before disconnecting the table or a finished duel.
         readonly System.Diagnostics.Stopwatch resultDelivery=new System.Diagnostics.Stopwatch();
         internal bool RequiredMatchActive {get{
-            return CardsPlaying||room!=null&&room.Phase==DuelPhase.Fighting||
+            return CardsPlaying||ArcadeBusy||room!=null&&room.Phase==DuelPhase.Fighting||
                 rps!=null&&(rps.Phase==RpsPhase.Choosing||rps.Phase==RpsPhase.Revealing)||
                 resultDelivery.IsRunning&&resultDelivery.ElapsedMilliseconds<2000;
         }}

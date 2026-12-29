@@ -216,18 +216,26 @@ namespace LaoWuCat
             popups.HideRelease();checkedSubscription=false;
             news=UpdateClient.ReadCached();updateMessage="";updateFailed=false;netMessage="";
             if(!SyncRequired())Build();
-            if(UpdateClient.IsConfigured)CheckNews(true);
+            // Subscription changes use the normal two-route refresh. Only
+            // an explicit check requests an extra copy from the repository.
+            if(UpdateClient.IsConfigured)CheckNews(false);
         }
         public async void CheckNews(bool manual)
         {
             if(checking||Updating||choosingUpdate||!UpdateClient.IsConfigured||stop.IsCancellationRequested||(!manual&&popups.HasRelease))return;
             checking=true;netMessage="正在检查…";if(SeeingNews)Build(true);
             try{
-                var next=await UpdateClient.CheckAsync(stop.Token);
+                var next=await UpdateClient.CheckAsync(stop.Token,manual);
                 if(stop.IsCancellationRequested)return;
                 if(news==null||news.ReleaseId!=next.ReleaseId||news.IsRequired!=next.IsRequired){popups.HideRelease();updateMessage="";updateFailed=false;}
                 news=next;checkedSubscription=true;
-                netMessage=DateTime.Now.ToString("HH:mm")+(news.HasUpdate?"  有新版本可用":"  当前已是最新版本");
+                string status=news.HasUpdate?"有新版本可用":"当前已是最新版本";
+                if(manual&&!news.HasUpdate&&news.FeedUrl==Protocol.PublicFeed){
+                    status=news.Version.Length==0?"暂未发现新版本":
+                        news.Version==UpdateClient.CurrentVersion?"已核验 v"+news.Version+"，暂未发现更高版本。":
+                        "更新源返回的 v"+news.Version+" 早于当前版本，请稍后再查。";
+                }
+                netMessage=DateTime.Now.ToString("HH:mm")+"  "+status;
                 if(SeeingNews)MarkRead();
                 else if(!news.HasUpdate&&s.NewsAlert&&news.HasNotice&&s.AnnouncedNotice!=news.NoticeId){
                     host.Alert(news.NoticeTitle,news.NoticeBody);
@@ -259,7 +267,7 @@ namespace LaoWuCat
         }
         bool GameAllowsUpdate()
         {
-            string reason=CardSeated?"牌桌仍在使用，请先离开牌桌再更新。":
+            string reason=ArcadeBusy?"请等当前游戏结束后再更新。":CardSeated?"牌桌仍在使用，请先离开牌桌再更新。":
                 HasInvitation?"请先处理对战邀请，再更新桌宠。":
                 ArenaLive?"房间仍在使用，请先到「对战」离开房间再更新。":null;
             if(reason==null)return true;

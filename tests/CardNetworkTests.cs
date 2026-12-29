@@ -9,6 +9,18 @@ using System.Windows.Threading;
 
 namespace LaoWuCat
 {
+    internal sealed partial class LanPresence
+    {
+        // Model an 8.4.x player: normal chat and CARDS still work but the
+        // directed six-seat capability has never arrived. No traffic is sent.
+        internal void WithoutSixCapability(string id,Action check)
+        {
+            var peer=peers[id];long saved=peer.SixUntil;
+            try{peer.SixUntil=0;check();}
+            finally{peer.SixUntil=saved;}
+        }
+    }
+
     partial class Checks
     {
         static void TableFrames(Dispatcher ui)
@@ -91,6 +103,9 @@ namespace LaoWuCat
                 Check(!local.CanCards(id)&&local.Incoming==null,"unsupported and wrongly addressed caps ignored");
                 send("CARDS|"+pair+"1");
                 WaitPresence(()=>local.CanCards(id),"table capable peer");
+                send("TEXAS|"+id+"|"+key+"|6");send("TEXAS|"+pair+"5");
+                Pump(110);
+                Check(!local.CanSixCards(id)&&!local.CanSixCards(null),"wrong destination or size never grants six seats");
                 foreach(string bad in new[]{"0|1","4|10","-1|10","1|-2","1|00","3|50|extra",
                     "1|0100000","2|100001","3|30000","2|2147483648"})
                     send("PI|"+pair+key+"|"+bad);
@@ -118,7 +133,10 @@ namespace LaoWuCat
                 Check(matches==0&&!local.IsPairing&&!local.CardInvitation,"late confirmation cannot pair");
                 local.InviteCards(id,0,0);WaitPresence(()=>local.Outgoing==null&&note.Contains("超时"),"table timeout");
                 Check(read("PT").Length==5&&matches==0,"no silent join after timeout");
+                send("TEXAS|"+pair+"6");
+                WaitPresence(()=>local.CanSixCards(id),"directed six-seat declaration");
                 send("X|"+id);WaitPresence(()=>!local.CanCards(id),"table capability cleared offline");
+                Check(!local.CanSixCards(id),"six-seat capability cleared offline");
             }
         }
 
@@ -185,16 +203,17 @@ namespace LaoWuCat
         static void TableParty(Dispatcher ui)
         {
             const int stake=100000;
-            // A loopback star simulates one host, three players and a waiting
+            // A loopback star simulates one host, five players and a waiting
             // replacement. No UDP broadcast, LAN adapter or actual profile.
+            const int count=6;
             var sockets=new List<UdpClient>();int[] ports;
             try{
-                for(int i=0;i<5;i++)sockets.Add(new UdpClient(new IPEndPoint(IPAddress.Loopback,0)));
+                for(int i=0;i<=count;i++)sockets.Add(new UdpClient(new IPEndPoint(IPAddress.Loopback,0)));
                 ports=sockets.Select(s=>((IPEndPoint)s.Client.LocalEndPoint).Port).ToArray();
             }finally{foreach(var s in sockets)s.Close();}
             var owner=PresenceCard("桌主");owner.Busy=true;
-            var guests=new LanPresence[4];var client=new CardWire[4];var server=new CardWire[4];
-            var seen=new int[4];int hosted=0,ready=0,lost=0;string note="";
+            var guests=new LanPresence[count];var client=new CardWire[count];var server=new CardWire[count];
+            var seen=new int[count];int hosted=0,ready=0,lost=0;string note="";
             using(var table=new LanPresence(ui,ports[0],ports.Skip(1).ToArray())){
                 try{
                     table.Notice+=s=>note=s;
@@ -207,7 +226,10 @@ namespace LaoWuCat
                         wire.Start();
                     };
                     table.Tick(owner);
-                    for(int i=0;i<4;i++){
+                    for(int i=0;i<count;i++){
+                        // Stagger test peers sharing one loopback IP. Keep the
+                        // production per-address traffic limit in this test.
+                        if(i>0&&i%2==0)Pump(1100);
                         int n=i;var member=guests[n]=new LanPresence(ui,ports[n+1],ports[0]);
                         member.CardMatched+=(l,h,p,g,u)=>{
                             Check(!h&&p.Id==table.Id&&g==2&&u==stake,"guest seat metadata");
@@ -218,13 +240,22 @@ namespace LaoWuCat
                         };
                         member.Tick(PresenceCard("牌友"+n));
                     }
-                    WaitPresence(()=>guests.All(p=>table.CanCards(p.Id)&&p.CanCards(table.Id)),"four friends discovered",8500);
+                    WaitPresence(()=>guests.All(p=>table.CanSixCards(p.Id)&&p.CanSixCards(table.Id)),"six friends discovered",12500);
                     Pump(1080);
-                    for(int n=0;n<4;n++){
+                    for(int n=0;n<count;n++){
                         var member=guests[n];
-                        if(n==3){
+                        if(n==3||n==4){
+                            foreach(string legacy in new[]{member.Id,guests[0].Id})
+                                table.WithoutSixCapability(legacy,delegate{
+                                    note="";
+                                    Check(table.CanCards(legacy)&&!table.CanSixCards(legacy),"legacy player still supports four");
+                                    table.InviteCards(member.Id,2,stake);
+                                    Check(!table.CardInvitation&&note.Contains("8.5.0"),"legacy player cannot enter or expand past four");
+                                });
+                        }
+                        if(n==count-1){
                             table.InviteCards(member.Id,2,stake);
-                            Check(!table.CardInvitation&&note.Contains("满"),"fourth guest refused while full");
+                            Check(!table.CardInvitation&&note.Contains("满"),"sixth guest refused while full");
                             client[0].Dispose();WaitPresence(()=>lost==1,"one guest leaves");
                         }
                         table.InviteCards(member.Id,2,stake);table.Tick(owner);
@@ -244,13 +275,33 @@ namespace LaoWuCat
                         Check(server[n].Send("手牌"+n),"private projection");
                         WaitPresence(()=>seen[n]==1,"seat reply");
                     }
-                    for(int i=1;i<4;i++)Check(server[i].Send("手牌"+i),"surviving seat");
+                    for(int i=1;i<count;i++)Check(server[i].Send("手牌"+i),"surviving seat");
                     WaitPresence(()=>seen.Skip(1).All(v=>v==2),"remaining links survive replacement");
-                    Check(hosted==4&&lost==1&&seen[0]==1,"only the departing player disconnected");
+                    Check(hosted==count&&lost==1&&seen[0]==1,"only the departing player disconnected");
                 }finally{
                     foreach(var w in server.Concat(client))if(w!=null)w.Dispose();
                     foreach(var p in guests)if(p!=null)p.Dispose();
                 }
+            }
+        }
+        static void TableSeatCompatibility(Dispatcher ui)
+        {
+            using(var bench=new CardRoomBench(2,0,4)){
+                var host=bench.Owner;
+                host.AllowsSix=id=>false;
+                Check(!host.CanResize(5)&&!host.Resize(6)&&host.Size==4&&host.Humans==4,"legacy seat blocks expansion");
+                host.AllowsSix=id=>true;
+                Check(host.CanResize(5)&&host.Resize(5),"modern players may expand");
+                bench.Wait(()=>bench.Rooms.All(r=>r.Size==5&&r.Humans==4),"AI fifth player after resize");
+                host.AllowsSix=id=>false;
+                Check(!host.CanResize(6)&&host.Humans==4&&host.Connected,"expired capability keeps existing players seated");
+                Check(host.Resize(4),"shrink to legacy size");
+            }
+            using(var host=new CardRoom(new PetState(),()=>{},true,2,0,6))
+            using(var link=LanLink.TestHost()){
+                host.AllowsSix=id=>false;
+                host.Add(new CardWire(ui,link),PresenceCard("旧版"));
+                Check(link.IsStopped&&host.Humans==1,"legacy guest rejected before wire transfer");
             }
         }
         internal static void CardNetworkTests()
@@ -260,7 +311,8 @@ namespace LaoWuCat
             TableCompatibility(ui);
             TableInvitations(ui);
             TableParty(ui);
-            Console.WriteLine("PASS card network: secure 16 KiB Unicode, legacy isolation, consent, crossed/busy/expired offers, backup ports, chat, three guests and seat replacement");
+            TableSeatCompatibility(ui);
+            Console.WriteLine("PASS card network: secure 16 KiB Unicode, legacy isolation, consent, crossed/busy/expired offers, backup ports, chat, five guests and seat replacement");
         }
     }
 }

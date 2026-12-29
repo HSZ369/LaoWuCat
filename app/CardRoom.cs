@@ -44,7 +44,7 @@ namespace LaoWuCat
         readonly JavaScriptSerializer serializer=new JavaScriptSerializer{MaxJsonLength=16384,RecursionLimit=12};
         DateTime next,heartbeat=DateTime.UtcNow.AddSeconds(15);
         long revision,approved,sent;
-        int button;
+        int button=-1;
         string round="",lastPaid="";
         bool waiting;
         CardGame game;
@@ -60,11 +60,14 @@ namespace LaoWuCat
         internal bool Connected{get{return !Disposed&&(Hosting||People.Length>0)&&guests.All(x=>x.Online);}}
         internal bool Ready{get{return Connected&&Me<People.Length&&People[Me].Ready;}}
         internal Func<bool> BlockNewRounds {private get;set;}
+        internal Func<string,bool> AllowsSix {private get;set;}
+        bool SupportsSix(string id){return AllowsSix==null||AllowsSix(id);}
         internal bool LockedForUpdate{get{return BlockNewRounds!=null&&BlockNewRounds();}}
         internal bool CanStart{get{return !LockedForUpdate&&Hosting&&Connected&&!Playing&&guests.All(x=>x.Person.Ready)&&Stake>0;}}
-        internal bool CanInvite{get{return !LockedForUpdate&&Hosting&&Connected&&!Playing&&guests.Count+1<Size;}}
+        internal bool CanInvite{get{return !LockedForUpdate&&Hosting&&Connected&&!Playing&&guests.Count+1<Size&&
+            (Size<=4||guests.All(x=>SupportsSix(x.Id)));}}
         internal int Fee{get{return CardRules.Fee(Unit);}}
-        internal long Stake{get{return !Hosting&&Ready&&approved>0?approved:CardRules.Bring(Kind,Unit,Size,state.CardCoins);}}
+        internal long Stake{get{return !Hosting&&Ready&&approved>0?approved:CardRules.Budget(Kind,Unit,Size,state.CardCoins,PetState.MaxTotal-state.CardNet);}}
         internal CardView View{get;private set;}
         internal CardPerson[] People{get;private set;}
         internal event Action Changed;
@@ -92,7 +95,7 @@ namespace LaoWuCat
             mine.Budget=Stake;
             var all=new List<CardPerson>{mine};
             all.AddRange(guests.Select(x=>x.Person));
-            string[] cats={"blue","orange","lihua"},names={"年糕","栗子","布丁"};
+            string[] cats={"blue","orange","lihua","apricot","round"},names={"年糕","栗子","布丁","杏仁","团子"};
             while(all.Count<Size){
                 int index=all.Count-1;
                 all.Add(new CardPerson{Name=names[index],Skin=cats[index],AI=true,Ready=true,Budget=CardRules.Limit(Kind,Unit,Size)});
@@ -102,7 +105,7 @@ namespace LaoWuCat
         internal void Add(CardWire wire,LanPlayer peer)
         {
             if(wire==null)throw new ArgumentNullException("wire");
-            if(Disposed||peer==null||Has(peer.Id)||Hosting&&!CanInvite||!Hosting&&guests.Count>0){
+            if(Disposed||peer==null||Has(peer.Id)||Hosting&&(!CanInvite||Size>4&&!SupportsSix(peer.Id))||!Hosting&&guests.Count>0){
                 wire.Dispose();return;
             }
             if(Hosting&&View!=null)Reset("新朋友入座，请重新准备");
@@ -143,10 +146,15 @@ namespace LaoWuCat
             if(!Hosting||Disposed||Playing||View==null)return;
             Reset("已回到房间，请准备下一局");Broadcast();
         }
+        internal bool CanResize(int size)
+        {
+            return Hosting&&Connected&&!Playing&&size!=Size&&size>=Humans&&size>=CardRules.Min(Kind)&&
+                size<=CardRules.Max(Kind)&&(size<=4||size<Size||guests.All(x=>SupportsSix(x.Id)));
+        }
         internal bool Resize(int size)
         {
-            if(!Hosting||!Connected||Playing||size==Size||size<Humans||size<CardRules.Min(Kind)||size>CardRules.Max(Kind))return false;
-            Size=size;button%=size;Reset("人数已调整，请重新准备");Broadcast();return true;
+            if(!CanResize(size))return false;
+            Size=size;button=-1;Reset("人数已调整，请重新准备");Broadcast();return true;
         }
         bool Send(Guest peer,CardPacket msg)
         {
@@ -183,7 +191,7 @@ namespace LaoWuCat
             lastPaid=round;
             if(Unit!=0){
                 long delta=View.Seats[Me].Delta;
-                if(!state.RecordCards(round,delta,approved,Fee))Status="未能核对本局余额";
+                if(!state.RecordCards(round,delta,approved,Fee,Kind==2?Size:0))Status="未能核对本局余额";
                 else save();
             }
             approved=0;
@@ -194,6 +202,7 @@ namespace LaoWuCat
             Roster();
             var risk=People.Select(p=>p.Budget).ToArray();
             if(risk.Any(x=>!CardRules.Fits(Kind,Unit,Size,x)))return false;
+            if(button<0)button=CardRules.OpeningSeat(Size);
             game=CardRules.Create(Kind,Unit,risk,button);approved=risk[0];
             round=Guid.NewGuid().ToString("N");Status="";
             Clock();Broadcast();return true;
@@ -316,19 +325,6 @@ namespace LaoWuCat
             foreach(var x in v.Seats)if(x==null||!Cards(x.Cards,24)||x.Count<0||x.Count>24||
                 !Text(x.Label,80)||!Text(x.Role,30)||x.Bet<0||x.Bet>cap||x.Stack<0||x.Stack>(Kind==2&&v.Over?cap*p.Size:cap)||
                 x.Delta< -cap||x.Delta>cap*(p.Size-1)||!v.Over&&x.Delta!=0)return false;
-            // Check arithmetic only after bounding every remote value. A
-            // poker winner can collect all entries, not just their own cap.
-            if(Kind==2){
-                if(!v.Over&&v.Pot+v.Seats.Sum(x=>x.Stack)!=p.People.Sum(x=>x.Budget))return false;
-                if(v.Over&&p.Round!=lastPaid){
-                    if(v.Pot!=v.Seats.Sum(x=>x.Bet))return false;
-                    for(int i=0;i<p.Size;i++){
-                        var seat=v.Seats[i];
-                        if(seat.Bet>People[i].Budget||seat.Stack!=People[i].Budget+seat.Delta||
-                            seat.Delta< -seat.Bet||seat.Delta>seat.Bet*(p.Size-1))return false;
-                    }
-                }
-            }
             // Avoid handing an inconsistent remote board to the local rank
             // evaluator. A landlord's exposed bottom cards are intentionally
             // also in a hand, so that game has a separate check.
@@ -337,7 +333,18 @@ namespace LaoWuCat
                 if(v.Board.Length!=0&&v.Board.Length!=3||own.Cards.Length>20)return false;
             }else{
                 if(!Cards(known.Concat(v.Board).ToArray(),52)||known.Concat(v.Board).Any(c=>c>=52))return false;
-                if(Kind==2&&(own.Cards.Length!=2||v.Board.Length>5||v.Board.Length!=0&&v.Board.Length<3))return false;
+                if(Kind==2){
+                    if(own.Cards.Length!=2||v.Board.Length>5||v.Board.Length!=0&&v.Board.Length<3)return false;
+                    // Verify public hand history and every side pot after checking card IDs,
+                    // lengths and numeric ranges. A rematch readiness packet can repeat a
+                    // paid result with new budgets; it must never settle a second time.
+                    if(p.Round!=lastPaid){
+                        var budgets=(fresh?p.People:People).Select(x=>x.Budget).ToArray();
+                        if(budgets.Any(x=>!CardRules.Fits(Kind,Unit,p.Size,x))||
+                           !v.Over&&p.People.Where((x,i)=>x.Budget!=budgets[i]).Any()||
+                           !CardTexas.VerifyView(v,p.Me,fresh?null:View,budgets,CardRules.Base(Unit)))return false;
+                    }
+                }
                 if(Kind==3&&(own.Cards.Length!=0&&own.Cards.Length!=5||v.Board.Length>0))return false;
                 if(Kind!=1&&v.Extra.Length>0)return false;
             }

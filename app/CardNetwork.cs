@@ -31,7 +31,7 @@ namespace LaoWuCat
         }
         // The room owns links after transfer. These references only prevent
         // conflicting invites before the next UI update marks us busy.
-        readonly List<Seat> seats=new List<Seat>(3);
+        readonly List<Seat> seats=new List<Seat>(CardRules.Max(2)-1);
         void AddSeat(Offer pair,bool hosting)
         {
             seats.RemoveAll(s=>s.Link.IsStopped);
@@ -52,7 +52,10 @@ namespace LaoWuCat
                 Notify("请先离开当前房间。");return false;
             }
             if(seats.Any(s=>s.Id==id)){Notify("好友已在牌桌中。");return false;}
-            if(seats.Count>=3){Notify("牌桌已满。");return false;}
+            if(seats.Count>=CardRules.Max(game)-1){Notify("牌桌已满。");return false;}
+            if(seats.Count>=3&&(!CanSixCards(id)||seats.Any(s=>!CanSixCards(s.Id)))){
+                Notify("五人及以上德州牌桌需要所有人升级到 8.5.0。");return false;
+            }
             return true;
         }
         void RequestCards(Peer peer,string key,string[] f)

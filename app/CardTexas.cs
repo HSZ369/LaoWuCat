@@ -14,7 +14,7 @@ namespace LaoWuCat
         bool showdown;
         int pots;
 
-        internal CardTexas(int unit, long[] risk, int button, int seed) : base(unit, risk, button, seed, false)
+        internal CardTexas(int unit, long[] risk, int button, int seed) : base(unit, risk, button, seed, false, true)
         {
             if ((unit & 1) != 0 || Risk.Any(x => x < 4L * unit || x > 40L * unit))
                 throw new ArgumentException("大盲必须为偶数，带入须为大盲的 4 至 40 倍");
@@ -37,6 +37,12 @@ namespace LaoWuCat
         }
 
         int Next(int seat) { return (seat + 1) % N; }
+        static string Role(int seat, int dealer, int count)
+        {
+            if (seat == dealer) return count == 2 ? "庄·小盲" : "庄家";
+            if (count > 2 && seat == (dealer + 1) % count) return "小盲";
+            return seat == (dealer + (count == 2 ? 1 : 2)) % count ? "大盲" : "";
+        }
         static string Seat(int seat) { return (seat + 1) + "号"; }
         long Stack(int seat) { return Risk[seat] - Bets[seat]; }
         bool Active(int seat) { return !folded[seat] && Stack(seat) > 0; }
@@ -66,8 +72,7 @@ namespace LaoWuCat
             for (int i = 0; i < N; i++)
             {
                 var player = v.Seats[i];
-                player.Role = i == Button ? (N == 2 ? "庄·小盲" : "庄家") :
-                    i == small ? "小盲" : i == big ? "大盲" : "";
+                player.Role = Role(i, Button, N);
                 player.Folded = folded[i];
                 player.Bet = Over ? Bets[i] : street[i];
                 player.Stack = Over ? Risk[i] + Delta[i] : Stack(i);
@@ -237,6 +242,59 @@ namespace LaoWuCat
             return result;
         }
 
+        // Called after CardRoom's card, length and range checks. Verify only
+        // the public evidence and this viewer's cards. No mucked cards are
+        // requested from the host, even when checking a six-way all-in.
+        internal static bool VerifyView(CardView v, int me, CardView previous, long[] budgets, int unit)
+        {
+            var seats = v.Seats;
+            int n = seats.Length;
+            int dealer = Array.FindIndex(seats, s => s.Role == "庄家" || s.Role == "庄·小盲");
+            int live = seats.Count(s => !s.Folded);
+            bool showdown = v.Over && live > 1;
+            if (dealer < 0 || live < 1 || (showdown && v.Board.Length != 5)) return false;
+            if (previous == null)
+            {
+                int first = (dealer + (n == 2 ? 0 : 3)) % n;
+                if (v.Over || v.Turn != first || v.Board.Length != 0 || live != n || v.Pot != 3L * unit / 2)
+                    return false;
+            }
+            else if (previous.Seats[dealer].Role != seats[dealer].Role ||
+                !previous.Seats[me].Cards.SequenceEqual(seats[me].Cards) ||
+                !previous.Board.SequenceEqual(v.Board.Take(previous.Board.Length))) return false;
+            var paid = new long[n];
+            var folded = new bool[n];
+            var scores = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                var s = seats[i];
+                bool visible = i == me || (showdown && !s.Folded);
+                if (s.Count != 2 || s.Cards.Length != (visible ? 2 : 0) || s.Role != Role(i, dealer, n) ||
+                    s.Bet > budgets[i] || (previous != null && previous.Seats[i].Folded && !s.Folded)) return false;
+                if (!v.Over)
+                {
+                    if (s.Stack + s.Bet > budgets[i] || ((s.Stack == 0 || s.Folded) && v.Turn == i)) return false;
+                    if (previous == null)
+                    {
+                        long blind = s.Role == "大盲" ? unit : s.Role == "小盲" || s.Role == "庄·小盲" ? unit / 2 : 0;
+                        if (s.Bet != blind || s.Stack + blind != budgets[i]) return false;
+                    }
+                    continue;
+                }
+                if (s.Stack != budgets[i] + s.Delta || s.Delta < -s.Bet || s.Delta > s.Bet * (n - 1)) return false;
+                paid[i] = s.Bet;
+                folded[i] = s.Folded;
+                if (showdown && !s.Folded) scores[i] = Evaluate(v.Board.Concat(s.Cards).ToArray());
+            }
+            if (!v.Over) return live >= 2 && v.Pot + seats.Sum(s => s.Stack) == budgets.Sum();
+            if (v.Pot != paid.Sum()) return false;
+            var payout = new long[n];
+            if (!showdown) payout[Array.FindIndex(folded, x => !x)] = v.Pot;
+            else foreach (var pot in Divide(paid, folded, scores, dealer))
+                for (int i = 0; i < n; i++) payout[i] += pot[i];
+            return payout.Sum() == v.Pot && seats.Select((s, i) => s.Delta == payout[i] - paid[i]).All(x => x);
+        }
+
         void Showdown()
         {
             showdown = true;
@@ -373,11 +431,20 @@ namespace LaoWuCat
         // deck includes unknown hole cards, folded hands and unseen burn cards.
         internal static double Equity(int[] hole, int[] board, int others, Random rng, int trials)
         {
+            if (hole == null || hole.Length != 2 || board == null ||
+                (board.Length != 0 && (board.Length < 3 || board.Length > 5)) ||
+                others < 1 || others >= CardRules.Max(2) || rng == null || trials < 1)
+                throw new ArgumentException("德州试算参数无效");
             int[] unknown = new int[52], sample = new int[7];
             bool[] used = new bool[52];
-            used[hole[0]] = used[hole[1]] = true;
+            foreach (int card in hole)
+            {
+                if (card < 0 || card >= 52 || used[card]) throw new ArgumentException("德州底牌无效或重复");
+                used[card] = true;
+            }
             for (int i = 0; i < board.Length; i++)
             {
+                if (board[i] < 0 || board[i] >= 52 || used[board[i]]) throw new ArgumentException("公共牌无效或重复");
                 used[board[i]] = true;
                 sample[i] = board[i];
             }
@@ -442,7 +509,16 @@ namespace LaoWuCat
             long call = Math.Min(hero.Stack, current - hero.Bet);
             // Exclude the part of other bets above the most we could cover.
             long pot = view.Pot - view.Seats.Sum(s => Math.Max(0L, s.Bet - hero.Bet - hero.Stack));
-            double odds = call / (double)Math.Max(1L, pot + call);
+            // Equity below assumes every live player stays. On an unopened
+            // multiway pot, price the same field of callers. Using only the
+            // posted blinds here made the first six-handed seat fold nearly
+            // every hand. This estimate never changes the real pot or payouts.
+            long pending = 0;
+            if (view.Board.Length == 0 && current == unit && others >= 2)
+                foreach (var other in view.Seats)
+                    if (other != hero && !other.Folded)
+                        pending += Math.Min(other.Stack, current - other.Bet);
+            double odds = call / Math.Max(1.0, pot + call + pending);
             double equity = Equity(hero.Cards, view.Board, others, rng, view.Board.Length == 0 ? 240 : 180);
             double noise = (rng.NextDouble() - .5) * .07;
             double pressure = Math.Min(1.0, call / (double)Math.Max(1L, hero.Stack));

@@ -15,14 +15,14 @@ namespace LaoWuCat
         {
             var tabs=root.Children.OfType<Button>().Where(x=>Canvas.GetTop(x)>573).OrderBy(x=>Canvas.GetLeft(x)).ToArray();
             Checks.Check(page==expected&&tabs.Select(x=>AutomationProperties.GetName(x)).SequenceEqual(
-                new[]{"陪伴","衣橱","扭蛋","棋牌","对战","图鉴","设置"}),"底栏位置与顺序");
+                new[]{"陪伴","衣橱","扭蛋","棋牌","消消乐","对战","图鉴","设置"}),"底栏位置与顺序");
             double right=0;
             foreach(var b in tabs){
                 double left=Canvas.GetLeft(b);
                 Checks.Check(left>=right&&b.Width>=54&&b.Height>=50&&b.IsEnabled&&Canvas.GetTop(b)+b.Height<=642,"底栏按钮面积与边界");
                 right=left+b.Width;
             }
-            Checks.Check(right<=444&&Canvas.GetLeft(tabs[3])+tabs[3].Width/2==222,"棋牌居中");
+            Checks.Check(right<=444&&Canvas.GetLeft(tabs[3])+tabs[3].Width/2+Canvas.GetLeft(tabs[4])+tabs[4].Width/2==444,"棋牌及消消乐并排居中");
         }
         internal CardRoom TestTable{get{return table;}}
         internal void StaticTable(){cardPulse.Stop();}
@@ -64,7 +64,7 @@ namespace LaoWuCat
                 p.StaticTable();
                 Check(w.IsVisible&&w.Width<=452&&w.Height<=524&&Math.Abs(w.Left+w.Width-SystemParameters.WorkArea.Right)<1,"右下角小窗");
                 Click(w,"关闭棋牌小窗");
-                foreach(int page in new[]{1,2,5,3,4,6,0}){
+                foreach(int page in new[]{1,2,5,3,4,6,7,0}){
                     p.Navigate(page);p.CheckCardNav(page);
                     if(page==1||page==4||page==6)p.DeskTestShot("card-nav-"+page);
                     Click(p,"棋牌");p.StaticTable();
@@ -73,7 +73,7 @@ namespace LaoWuCat
                 }
                 Click(p,"棋牌");w.WindowState=WindowState.Minimized;Click(p,"棋牌");p.StaticTable();
                 Check(w==p.TestCardWindow&&w.WindowState==WindowState.Normal,"底栏恢复最小化桌面");
-                Console.WriteLine("PASS seven navigation buttons, central card button across seven views, same window and restore");
+                Console.WriteLine("PASS eight navigation buttons, paired central games across eight views, same window and restore");
                 p.CardTestView("menu");Click(w,"缩小牌桌");
                 Check(w.Width<=380,"小桌");Click(w,"还原大小");
                 Click(w,"明细  ›");p.CardTestView("wallet");Click(w,"知道了");
@@ -120,7 +120,8 @@ namespace LaoWuCat
                     Check(end.Over&&end.Seats[0].Delta+pre-5==a.S.CardCoins&&a.S.CardFees==(k+1)*5&&a.S.CardRounds==k+1,"正确结算 "+k);
                     Check(a.S.Total==total&&priorTickets==a.S.Tickets&&a.Data.Load().CardCoins==a.S.CardCoins,"存档、键数、抽奖");
                     p.CardTestView("end"+k);Click(w,"记录  ›");p.CardTestView("record"+k);Click(w,"返回牌桌");
-                    Click(w,"再来一局");Check(t.Playing&&t.TestGame.Button==1,"轮转");
+                    int nextButton=(t.TestGame.Button+1)%t.Size;
+                    Click(w,"再来一局");Check(t.Playing&&t.TestGame.Button==nextButton,"轮转");
                     Click(w,"返回");p.CardTestView("leave");Click(w,"离开牌桌");
                     Check(a.S.CardRounds==k+1&&p.TestTable==null,"离开不结算");
                     Click(w,"返回");
@@ -148,9 +149,9 @@ namespace LaoWuCat
                 a.S.LanEnabled=b.S.LanEnabled=true;a.S.RankPopups=b.S.RankPopups=false;
                 p.StartSocial();q.StartSocial();q.Hide();
                 var x=p.TestPresence;var y=q.TestPresence;
-                AwaitDuel(()=>x.CanCards(y.Id)&&y.CanCards(x.Id),"双方识别棋牌功能",14000);
+                AwaitDuel(()=>x.CanSixCards(y.Id)&&y.CanSixCards(x.Id),"双方识别六人德州功能",14000);
                 p.OpenCards();var w=p.TestCardWindow;
-                Click(w,"德州扑克");Click(w,"10 币");Click(w,"创建好友桌");
+                Click(w,"德州扑克");Click(w,"6 人");Click(w,"10 币");Click(w,"创建好友桌");
                 p.CardTestView("friends");
                 Click(w,"邀请");AwaitDuel(()=>q.TestPopups.HasInvite,"邀请弹出",8500);
                 PopupShot(q.TestPopups.VisiblePopup,"card-offer");
@@ -158,10 +159,10 @@ namespace LaoWuCat
                 Click(q.TestPopups.VisiblePopup,"同意");
                 AwaitDuel(()=>q.TestTable!=null&&q.TestTable.Connected&&p.TestTable.Humans==2,"房间连接",10000);
                 var t=p.TestTable;var r=q.TestTable;
-                Check(!t.CanStart&&r.Me==1,"同意后要点准备");
+                Check(!t.CanStart&&r.Me==1&&t.Size==6&&r.Size==6,"同意后六人桌要点准备");
                 p.CardTestView("lobby");q.CardTestView("guest");
                 Click(q.TestCardWindow,"我准备好了");AwaitDuel(()=>t.CanStart,"房主可开始");
-                Click(w,"开始游戏");AwaitDuel(()=>t.Playing&&r.Playing,"两位真人两位AI进入牌桌");
+                Click(w,"开始游戏");AwaitDuel(()=>t.Playing&&r.Playing,"两位真人四位AI进入牌桌");
                 p.StaticTable();q.StaticTable();
                 p.CardTestView("host-play");q.CardTestView("guest-play");
                 for(int i=0;t.Playing&&i<120;i++){
@@ -182,7 +183,7 @@ namespace LaoWuCat
                 q.TestLeave();
                 AwaitDuel(()=>!t.Playing&&t.Humans==1,"客人退出");
                 Check(a.S.CardCoins==coins&&a.S.CardRounds==1,"中断不扣币");
-                Console.WriteLine("PASS UI invitation from lobby, popup, consent, ready, hidden client, two bots, remote action, restart and cancellation");
+                Console.WriteLine("PASS UI invitation from lobby, popup, consent, ready, hidden client, four bots, remote action, restart and cancellation");
             }finally{a.Cleanup();b.Cleanup();}
         }
     }

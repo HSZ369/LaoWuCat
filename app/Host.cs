@@ -97,7 +97,8 @@ namespace LaoWuCat
             // profile preferences, panel visibility and pet animation state.
             try{Counter.Start();}
             catch(Exception){CounterUnavailable=true;Counter.Dispose();}
-            Data.ApplyCardGift842(S);
+            // 8.5.0 preserves historical credits. No new migration award.
+            S.CardGift842Processed=true;
             Panel.QueueCompensation(Compensation832.Apply(Data,S));
             RefreshTray();
             if(!Panel.SyncRequired(!startup)){
@@ -234,7 +235,7 @@ namespace LaoWuCat
         {
             if(closed)return;closed=true;
             pulse.Stop();network.Stop();Counter.Dispose();
-            Panel.StopCards();Panel.StopSocial();Panel.CloseArena();Panel.StopChecks();
+            Panel.StopOrchard();Panel.StopCards();Panel.ClearGameAudio();Panel.StopSocial();Panel.CloseArena();Panel.StopChecks();
             Save();Pet.Close();Panel.Close();
             if(tray!=null){tray.Visible=false;tray.Dispose();tray=null;}
             if(ico!=null)ico.Dispose();

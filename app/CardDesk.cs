@@ -61,7 +61,8 @@ namespace LaoWuCat
                 CardPlace();
             }
             if(!cardWindow.IsVisible)CardPlace();
-            CardBuild();cardPulse.Start();
+            if(!ArcadeBusy)CardBuild();
+            cardPulse.Start();
             if(!cardWindow.IsVisible)cardWindow.Show();
             if(cardWindow.WindowState==WindowState.Minimized)cardWindow.WindowState=WindowState.Normal;
             if(cardWindow.ShowActivated)cardWindow.Activate();
@@ -77,7 +78,7 @@ namespace LaoWuCat
         void CardKey(object sender,KeyEventArgs e)
         {
             if(e.Key==Key.Escape){cardBackHome=true;CardBack();e.Handled=true;}
-            if(e.Key==Key.F1&&cardChoice>=0){CardShow("rules");e.Handled=true;}
+            if(e.Key==Key.F1&&(cardChoice>=0||ArcadeOpen)){CardShow(cardSheet=="rules"?"":"rules");e.Handled=true;}
         }
         void CardTick(object sender,EventArgs e)
         {
@@ -85,6 +86,18 @@ namespace LaoWuCat
             if(CardSeated)table.Pulse(now);
             if(cardWindow==null||!cardWindow.IsVisible||cardWindow.WindowState==WindowState.Minimized)return;
             if(cardHint!=null&&now>=cardHintUntil){cardFrame.Children.Remove(cardHint);cardHint=null;}
+            if(ArcadeOpen){
+                if(!ArcadeBusy&&cardLastFunds!=s.CardCoins){
+                    cardLastFunds=s.CardCoins;
+                    if(cardLine!=null)cardLine.Text=Short(VisibleCoins)+" 币";
+                    if(cardSheet=="wallet")CardBuild();
+                    else if(cardSheet==""){
+                        if(arcade==1)DerbyBalanceChanged();
+                        else ReelBalanceChanged();
+                    }
+                }
+                return;
+            }
             if(cardLastFunds!=s.CardCoins){
                 bool enough=cardLastFunds>=CardRules.Need(cardChoice,cardUnit,cardSize);
                 cardLastFunds=s.CardCoins;
@@ -99,10 +112,14 @@ namespace LaoWuCat
             if(cardClock!=null&&CardsPlaying)cardClock.Text=CardCountdown();
             if((cardSheet=="invite"||cardSheet=="peers"||cardSheet==""&&(cardChoice<0||CardSeated&&table.View==null))&&CardFriendKey()!=cardPeers)CardBuild();
         }
-        void CardShow(string sheet){cardSheet=sheet;CardBuild();}
+        void CardShow(string sheet){
+            if(ArcadeOpen&&ArcadeBusy){CardToast("本局进行中，结束后可查看");return;}
+            cardSheet=sheet;CardBuild();
+        }
         void CardBack()
         {
-            if(cardSheet!=""){CardShow("");return;}
+            if(cardSheet!=""){CardShow(cardSheet=="arcade-log"?"wallet":"");return;}
+            if(ArcadeOpen){EndArcade();CardBuild();return;}
             if(CardSeated){
                 if(table.Humans>1||CardsPlaying){CardShow("leave");return;}
                 LeaveCards();
@@ -113,6 +130,7 @@ namespace LaoWuCat
         void HideCards()
         {
             if(CardSeated){cardBackHome=false;CardShow("leave");return;}
+            EndArcade();
             cardSheet="";cardChoice=-1;cardWindow.Hide();cardPulse.Stop();
         }
         void LeaveCards()
@@ -124,6 +142,7 @@ namespace LaoWuCat
         }
         internal void StopCards()
         {
+            EndArcade();
             cardPulse.Stop();cardPulse.Tick-=CardTick;
             LeaveCards();
             if(cardWindow!=null){cardWindow.Close();cardWindow=null;}
@@ -131,15 +150,16 @@ namespace LaoWuCat
         }
         void ChooseCards(int kind)
         {
+            if(ArcadeOpen||CardSeated||kind<0||kind>3)return;
             cardChoice=kind;cardSize=kind==0?3:kind==1?2:4;
             cardUnit=CardRules.Recommend(kind,cardSize,s.CardCoins);
             cardSelected.Clear();CardShow("");
         }
         bool OpenTable(bool hosting)
         {
-            if(GamesBlocked||ArenaLive||Updating||choosingUpdate||host.Closed||CardSeated||hosting&&HasInvitation)return false;
+            if(GamesBlocked||ArenaLive||Updating||choosingUpdate||host.Closed||CardSeated||ArcadeOpen||hosting&&HasInvitation)return false;
             HoldChat();PostponeDuringPlay();
-            table=new CardRoom(s,host.Save,hosting,cardChoice,cardUnit,cardSize){BlockNewRounds=()=>GamesBlocked};
+            table=new CardRoom(s,host.Save,hosting,cardChoice,cardUnit,cardSize){BlockNewRounds=()=>GamesBlocked,AllowsSix=id=>presence!=null&&presence.CanSixCards(id)};
             table.Changed+=CardChanged;
             cardSheet="";cardSelected.Clear();RefreshPresence();return true;
         }
@@ -153,7 +173,7 @@ namespace LaoWuCat
         {
             if(GamesBlocked||host.Closed||presence==null||!CardRules.Valid(kind,unit)){link.Dispose();return;}
             if(hosting){
-                if(!CardSeated||table.Kind!=kind||table.Unit!=unit||!table.CanInvite||table.Has(peer.Id)){
+                if(!CardSeated||table.Kind!=kind||table.Unit!=unit||!table.CanInvite||table.Has(peer.Id)||table.Size>4&&!presence.CanSixCards(peer.Id)){
                     link.Dispose();return;
                 }
             }else{
@@ -173,10 +193,15 @@ namespace LaoWuCat
                 if(cardWindow!=null&&cardWindow.IsVisible)CardToast(reason);return;
             }
             if(wasPlayingCards&&table.View!=null&&table.View.Over&&table.Humans>1)resultDelivery.Restart();
-            wasPlayingCards=table.Playing;
             cardSize=table.Size;
+            if(table.View==null||!table.View.Over){
+                texasPage=0;texasTableView=false;
+                if(cardSheet=="pots")cardSheet="";
+            }
             if(table.View!=null&&(cardSheet=="invite"||table.View.Over&&cardSheet=="raise"))cardSheet="";
             if(table.Playing&&table.View.Turn!=table.Me&&cardSheet=="raise")cardSheet="";
+            if(table.Kind==2&&table.View!=null&&table.View.Over&&wasPlayingCards&&cardSheet!="leave")cardSheet="";
+            wasPlayingCards=table.Playing;
             if(cardSheet=="peer"&&(table.View==null||table.View.Over||table.View.Turn==table.Me||cardPeer<0||cardPeer>=table.Size))cardSheet="";
             if(table.View==null||table.View.Over)cardSelected.Clear();
             CardBuild();
@@ -205,29 +230,37 @@ namespace LaoWuCat
                 drag.MouseLeftButtonDown+=delegate(object o,MouseButtonEventArgs e){
                     if(e.LeftButton==MouseButtonState.Pressed)try{cardWindow.DragMove();}catch(InvalidOperationException){}
                 };
-                if(cardChoice<0){
+                bool menu=cardChoice<0&&!ArcadeOpen;
+                if(menu){
                     A(win,new Artwork(30,30,100,100,Art.Logo){IsHitTestVisible=false},15,10);
                     L(win,"猫咪棋牌",52,13,16,Ink,true);
                 }else{
                     IconButton(win,10,9,32,"back","返回",delegate{cardBackHome=true;CardBack();},null,Ink,19);
-                    L(win,CardRules.Names[cardChoice],46,13,16,Ink,true,100);
+                    L(win,ArcadeOpen?(cardSheet=="rules"?"玩法说明":ArcadeName):CardRules.Names[cardChoice],46,13,16,Ink,true,100);
+                    if(ArcadeOpen)SoundSwitch(win,111,10);
                     var bank=C(130,29);CardCoin(bank,3,5,19);
-                    cardLine=L(bank,Short(VisibleCoins)+" 币",27,5,12,"#925120",true,98);
-                    Tile(win,147,11,bank,"我的游戏币",()=>CardShow("wallet"),"#FFF0CE",14);
+                    cardLine=L(bank,ArcadeBusy?"揭晓中…":Short(VisibleCoins)+" 币",27,5,12,"#925120",true,98);
+                    Tile(win,147,11,bank,"我的游戏币",()=>CardShow("wallet"),"#FFF0CE",14).IsEnabled=!ArcadeBusy;
                 }
-                IconButton(win,279,9,32,cardChoice<0?"book":"info",cardChoice<0?"游戏币说明":"玩法说明",()=>CardShow(cardChoice<0?"wallet":"rules"),null,Ink,17);
-                IconButton(win,312,9,32,"mini",cardSmall?"还原大小":"缩小牌桌",delegate{cardSmall=!cardSmall;CardPlace();CardBuild();},null,Ink,16);
+                IconButton(win,279,9,32,menu?"book":"info",menu?"游戏币说明":"玩法说明",()=>CardShow(menu?"wallet":cardSheet=="rules"?"":"rules"),null,Ink,17).IsEnabled=!ArcadeBusy;
+                IconButton(win,312,9,32,"mini",cardSmall?"还原大小":"缩小牌桌",delegate{cardSmall=!cardSmall;CardPlace();if(!ArcadeBusy)CardBuild();else{
+                    var btn=win.Children.OfType<Button>().SingleOrDefault(b=>Canvas.GetLeft(b)==312);
+                    if(btn!=null){string tip=cardSmall?"还原大小":"缩小牌桌";AutomationProperties.SetName(btn,tip);btn.ToolTip=tip;}
+                }},null,Ink,16);
                 IconButton(win,345,9,32,"min","最小化",()=>cardWindow.WindowState=WindowState.Minimized,null,Ink,17);
                 IconButton(win,385,9,32,"close","关闭棋牌小窗",HideCards,null,Ink,16);
                 cardPage=A(win,C(400,438),16,50);
-                if(cardChoice<0)CardMenu(cardPage);
+                if(ArcadeOpen){
+                    if(cardSheet==""||cardSheet=="rules"){ArcadeContent(cardPage);return;}
+                    Box(cardPage,0,0,400,438,Soft,15);
+                }else if(cardChoice<0)CardMenu(cardPage);
                 else if(!CardSeated)CardSetup(cardPage);
                 else if(table.View==null)CardSeats(cardPage);
                 else CardPlay(cardPage);
                 if(cardSheet!=""){
                     // Keep the underlying shortcuts out of keyboard focus while
                     // confirming a stake, reading rules or editing a nickname.
-                    cardPage.Focusable=false;
+                    cardPage.Focusable=false;cardPage.IsEnabled=false;
                     KeyboardNavigation.SetTabNavigation(cardPage,KeyboardNavigationMode.None);
                     CardOverlay(win);
                 }

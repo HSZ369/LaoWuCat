@@ -141,7 +141,7 @@ namespace LaoWuCat
                     if(!actor.Hosting)remote++;
                     var action=afterAllIn==null?game.Bot(actor.Me):new CardMove(steps==1?"allin":afterAllIn);
                     if(steps==1&&afterAllIn=="call"&&Owner.Unit==CardRules.TopUnit){
-                        Check(!actor.Hosting&&actor.View.Actions.Any(a=>a.Id=="raise"&&a.Max==4000000),"guest sees full raise range");
+                        Check(actor.View.Actions.Any(a=>a.Id=="raise"&&a.Max==4000000),"opening seat sees full raise range");
                         Check(!actor.Act(new CardMove("raise",4000001))&&!actor.Act(new CardMove("raise",long.MaxValue))&&
                             !actor.Pending,"oversized bets do not enter the send queue");
                         action=new CardMove("raise",4000000);

@@ -97,6 +97,9 @@ namespace LaoWuCat
             string bg=turn?"#FFF0C7":folded?"#F0F1EE":"#E6F2EC";
             string edge=turn?"#E9A53C":folded?"#DFE5DE":"#CDE5D8";
             string ink=turn?"#874113":folded?"#63756C":Ink;
+            if(t.Kind==2&&t.Size>4){
+                TexasOpponent(c,i,x,w,turn,folded,bg,edge,ink);return;
+            }
             var tile=C(w,94);
             var button=Tile(c,x,36,tile,"查看 "+(i+1)+" 号手牌",()=>{cardPeer=i;CardShow("peer");},bg,14,edge);
             button.ToolTip=who+"  ·  "+CardNumbers(seat).Trim()+"  ·  点开查看";
@@ -206,6 +209,7 @@ namespace LaoWuCat
                     empty=grab?"选择是否坐庄":bet?"选择下注倍数":"等待首位玩家亮牌";
                 }
             }
+            if(v.Over&&k!=2)CardRuling(t,ref board,ref title,ref subtitle,ref caption);
             L(c,title,2,157,14,White,true,96,true);
             L(c,subtitle,2,181,12,Gold,true,96,true);
             Box(c,98,152,1,46,"#55DDECE3",0);
@@ -353,10 +357,16 @@ namespace LaoWuCat
             L(c,v.Stage,1,5,14,Ink,true,63);
             L(c,t.Kind==2?"底池 "+F(v.Pot):CardRules.Stakes(t.Unit),64,7,v.Pot>999999?11.5:12,Green,true,114);
             bool mine=v.Turn==t.Me&&!t.Pending;
-            Box(c,180,1,133,28,mine?"#FFE4A9":Soft,11);
-            cardClock=L(c,CardCountdown(),180,6,12,mine?"#894816":Green,true,133,true);
+            bool texas=t.Kind==2&&v.Over;
+            if(texas){
+                B(c,180,1,133,28,texasTableView?"看牌局解析":"回看原牌桌",()=>{texasTableView=!texasTableView;CardBuild();},texasTableView?Gold:Mint,Ink,11,12);
+            }else{
+                Box(c,180,1,133,28,mine?"#FFE4A9":Soft,11);
+                cardClock=L(c,CardCountdown(),180,6,12,mine?"#894816":Green,true,133,true);
+            }
             B(c,322,1,78,28,"记录  ›",()=>CardShow("record"),White,Ink,10,12);
-            CardCenter(c);CardMyHand(c);
+            if(texas&&!texasTableView)TexasRecap(c);
+            else {CardCenter(c);CardMyHand(c);}
             if(v.Over){
                 if(t.Hosting){
                     B(c,0,397,126,41,"回到房间",t.Lobby,Soft,Ink);

@@ -30,6 +30,67 @@ namespace LaoWuCat
             }
         }
     }
+    // CardNet remains the single, backwards-compatible wallet balance offset.
+    // These subtotals classify activity only. They are never added a second time.
+    public sealed class PlayReceipt
+    {
+        public string Id,Note;
+        public int Kind,Cost;
+        public long Returned,When;
+    }
+    public sealed class PlayBook
+    {
+        internal const int MaxStake=5000000;
+        internal const long MaxReturn=2000L*MaxStake;
+        public long Reels,Races;
+        public string ReelsState="",RacesState="";
+        public List<PlayReceipt> Recent=new List<PlayReceipt>();
+        public string Orchard="",EndlessBoard="";
+        public long EndlessDone,EndlessScore;
+        public int EndlessChain;
+        public int[] Stars=new int[72],Scores=new int[72];
+        public string DailyDate="",DailyBoard="",LastBloom="";
+        public int DailyStars,DailyScore,Streak;
+        public bool FastDrops,Sound;
+        static int[] Sized(int[] src,int max)
+        {
+            if(src==null)src=new int[72];
+            if(src.Length!=72)Array.Resize(ref src,72);
+            for(int i=0;i<72;i++)src[i]=Math.Max(0,Math.Min(max,src[i]));
+            return src;
+        }
+        static string Clean(string value,int limit){return value!=null&&value.Length<=limit?value:"";}
+        internal void Validate()
+        {
+            Reels=Math.Max(-40*PetState.MaxTotal,Math.Min(40*PetState.MaxTotal,Reels));
+            Races=Math.Max(-40*PetState.MaxTotal,Math.Min(40*PetState.MaxTotal,Races));
+            if(Recent==null)Recent=new List<PlayReceipt>();
+            Recent=Recent.Where(r=>r!=null&&r.Kind>=0&&r.Kind<=1&&r.Cost>=0&&r.Cost<=MaxStake&&
+                r.Returned>=0&&r.Returned<=MaxReturn&&r.Note!=null&&r.Note.Length<=60&&
+                r.Id!=null&&r.Id.Length==32&&r.When>0&&r.When<DateTime.MaxValue.Ticks).Take(24).ToList();
+            ReelsState=Clean(ReelsState,16384);RacesState=Clean(RacesState,16384);
+            Orchard=Clean(Orchard,65536);DailyBoard=Clean(DailyBoard,65536);
+            Stars=Sized(Stars,3);Scores=Sized(Scores,99999999);
+            EndlessBoard=Clean(EndlessBoard,65536);
+            EndlessDone=Math.Max(0,EndlessDone);EndlessScore=Math.Max(0,EndlessScore);
+            EndlessChain=Math.Max(0,Math.Min(48,EndlessChain));
+            DailyDate=Clean(DailyDate,10);LastBloom=Clean(LastBloom,10);
+            DailyScore=Math.Max(0,Math.Min(99999999,DailyScore));DailyStars=Math.Max(0,Math.Min(3,DailyStars));
+            Streak=Math.Min(99999,Math.Max(0,Streak));
+        }
+        internal PlayBook Copy()
+        {
+            var next=(PlayBook)MemberwiseClone();
+            next.Stars=(int[])Stars.Clone();next.Scores=(int[])Scores.Clone();
+            next.Recent=new List<PlayReceipt>(Recent);
+            return next;
+        }
+        internal bool UnlockedEndless {get{return Stars.Length==72&&Stars.All(v=>v>0);}}
+        internal int Available {get{
+            int k=0;while(k<Stars.Length&&Stars[k]>0)k++;
+            return Math.Min(Stars.Length,k+1);
+        }}
+    }
     public sealed class PetState:Outfit
     {
         public int Love,Gifts,Gift,Size=180;
@@ -41,6 +102,7 @@ namespace LaoWuCat
         // in CardNet. The upgrade gift is a separate, fixed credit.
         public long CardNet,CardFees;
         public long CardAdjustment;
+        public PlayBook Play=new PlayBook();
         public const long CardGift842Amount=5000000;
         public const int CardCoinsPerKey=20;
         // Historical keys are already worth one coin. Accrue the extra
@@ -63,11 +125,13 @@ namespace LaoWuCat
         public int CardRounds,CardWins;
         public string LastCardRound="";
         [ScriptIgnore] public long CardCoins {get{return Math.Max(0,CardKeyIncome+CardNet+CardGift842Value);}}
-        internal bool RecordCards(string id,long change,long risk,int fee=0)
+        internal bool RecordCards(string id,long change,long risk,int fee=0,int texasSeats=0)
         {
             Guid g;
             if(!Guid.TryParseExact(id,"N",out g)||id==LastCardRound||risk<1||risk>CardRules.MaxStake||
-               fee<0||fee>CardRules.TopUnit/2||change< -risk||change>3*CardRules.MaxStake||
+               fee<0||fee>CardRules.TopUnit/2||change< -risk||
+               texasSeats!=0&&(texasSeats<CardRules.Min(2)||texasSeats>CardRules.Max(2))||
+               change>(texasSeats==0?3L*CardRules.MaxStake:(texasSeats-1)*risk)||
                CardCoins<risk+fee||CardNet+change-fee>MaxTotal)return false;
             LastCardRound=id;CardNet+=change-fee;
             CardFees=Math.Min(10*MaxTotal,CardFees+fee);
@@ -189,6 +253,8 @@ namespace LaoWuCat
             CardTypingBonus=Math.Max(0,Math.Min((CardCoinsPerKey-1)*Total,CardTypingBonus));
             CardNet=Math.Max(-CardKeyIncome-CardGift842Value,Math.Min(MaxTotal,CardNet));
             CardAdjustment=Math.Max(-MaxTotal,Math.Min(MaxTotal,CardAdjustment));
+            if(Play==null)Play=new PlayBook();
+            Play.Validate();
             CardFees=Math.Max(0,Math.Min(10*MaxTotal,CardFees));
             CardRounds=Math.Max(0,CardRounds);CardWins=Math.Max(0,Math.Min(CardRounds,CardWins));
             if(LastCardRound==null||LastCardRound.Length!=32)LastCardRound="";

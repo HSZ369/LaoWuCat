@@ -83,6 +83,12 @@ namespace LaoWuCat
                 if(args.Contains("fit"))ReviewFit(false);
                 if(args.Contains("grid"))ReviewFit(true);
                 if(args.Contains("skins"))VerifySkins();
+                if(args.Contains("v850-reels")){ReelChecks.Run();ReelChecks.OnDesk();}
+                if(args.Contains("v850-derby")){DerbyChecks.Run();DerbyChecks.OnDesk();}
+                if(args.Contains("v850-garden"))GardenChecks.Run();
+                if(args.Contains("v850-ui"))OrchardUITests();
+                if(args.Contains("v850-six")){TexasSixChecks.Run();ShowdownChecks.Run();TexasWindowTests();}
+                if(args.Contains("v850-manual"))FeedFreshnessTests.Run();
                 if(args.Contains("card-ui"))CardUiTests();
                 if(args.Contains("card-gift"))CardGiftTests();
                 if(args.Contains("required-games"))RequiredGameTests();

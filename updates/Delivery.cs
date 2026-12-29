@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -46,28 +47,42 @@ namespace LaoWuCat
             }
         }
         internal static async Task<byte[]> BestFeedAsync(HttpClient client,SignedPayload previous,
-            CancellationToken cancellation)
+            CancellationToken cancellation,bool manual=false)
         {
             cancellation.ThrowIfCancellationRequested();
-            FeedResult first,second;
-            using(var pair=CancellationTokenSource.CreateLinkedTokenSource(cancellation)) {
-                var pages=TryFeedAsync(client,Protocol.PublicFeed,previous,pair.Token);
-                var raw=TryFeedAsync(client,Protocol.RawFeed,previous,pair.Token);
-                var done=await Task.WhenAny(pages,raw).ConfigureAwait(false);
-                first=await done.ConfigureAwait(false);
-                // Wait briefly for the other CDN edge, which may already
-                // have a newer notice. A slow route cannot block a good one.
-                if(first.Payload!=null)pair.CancelAfter(TimeSpan.FromMilliseconds(1250));
-                second=await (done==pages?raw:pages).ConfigureAwait(false);
+            FeedResult best=null;
+            TransferFailure failure=null;
+            using(var routes=CancellationTokenSource.CreateLinkedTokenSource(cancellation)) {
+                var pending=new List<Task<FeedResult>>(3){
+                    TryFeedAsync(client,Protocol.PublicFeed,previous,routes.Token),
+                    TryFeedAsync(client,Protocol.RawFeed,previous,routes.Token)
+                };
+                // On demand, check the repository even if both CDN edges
+                // successfully return the very same cached, signed release.
+                if(manual)pending.Add(TryFeedAsync(client,Protocol.ApiFeed,previous,routes.Token));
+                while(pending.Count>0){
+                    var done=await Task.WhenAny(pending).ConfigureAwait(false);
+                    pending.Remove(done);
+                    var result=await done.ConfigureAwait(false);
+                    cancellation.ThrowIfCancellationRequested();
+                    failure=PreferFailure(failure,result.Error);
+                    if(result.Payload==null)continue;
+                    // Start the grace period only once, after a valid result.
+                    // Failed routes never shorten the only working route's timeout.
+                    if(best==null)routes.CancelAfter(TimeSpan.FromMilliseconds(manual?3000:1250));
+                    if(best==null||result.Payload.Issued>best.Payload.Issued)best=result;
+                }
             }
             cancellation.ThrowIfCancellationRequested();
-            var best=first.Payload==null||second.Payload!=null&&second.Payload.Issued>first.Payload.Issued?second:first;
-            // Avoid spending shared anonymous API quota on normal polling.
-            if(best.Payload==null)best=await TryFeedAsync(client,Protocol.ApiFeed,previous,cancellation).ConfigureAwait(false);
-            cancellation.ThrowIfCancellationRequested();
-            if(best.Payload==null)throw PreferFailure(PreferFailure(first.Error,second.Error),best.Error)??
-                new IOException("未取得可验证的版本信息，请稍后重新检查更新。");
-            return best.Bytes;
+            // Polling shares an anonymous API quota. Use it only on failure,
+            // and never spend it twice on the same manual check.
+            if(best==null&&!manual){
+                best=await TryFeedAsync(client,Protocol.ApiFeed,previous,cancellation).ConfigureAwait(false);
+                cancellation.ThrowIfCancellationRequested();
+                failure=PreferFailure(failure,best.Error);
+            }
+            if(best!=null&&best.Payload!=null)return best.Bytes;
+            throw failure??new IOException("未取得可验证的版本信息，请稍后重新检查更新。");
         }
 
         // These DTOs intentionally contain only the few fields we compare.

@@ -46,7 +46,7 @@ namespace LaoWuCat
             if(RequiredMatchActive){
                 if(!deferNotice){
                     deferNotice=true;
-                    if(CardsPlaying)CardToast("本局结束后需要更新桌宠");
+                    if(CardsPlaying||ArcadeBusy)CardToast("本局结束后需要更新桌宠");
                     else if(IsVisible)Toast("本局结束后需要更新桌宠");
                 }
                 return true;

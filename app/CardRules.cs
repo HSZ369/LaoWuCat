@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Security.Cryptography;
 
 namespace LaoWuCat
 {
@@ -17,8 +18,19 @@ namespace LaoWuCat
             return best;
         }
         internal static bool Valid(int kind,int unit){return kind>=0&&kind<4&&Units.Contains(unit);}
-        internal static int Max(int kind){return kind==0?3:4;}
+        internal static int Max(int kind){return kind==0?3:kind==2?6:4;}
         internal static int Min(int kind){return kind==0?3:2;}
+        internal static int OpeningSeat(int size)
+        {
+            if(size<2||size>Max(2))throw new ArgumentOutOfRangeException("size");
+            // Reject the high tail so each seat has exactly the same number of outcomes.
+            int limit=256/size*size;
+            using(var random=RandomNumberGenerator.Create()){
+                var sample=new byte[1];
+                do{random.GetBytes(sample);}while(sample[0]>=limit);
+                return sample[0]%size;
+            }
+        }
         internal static int Base(int unit){return unit==0?2:unit;}
         internal static string Stakes(int unit){return unit==0?"友谊局":"底注 "+unit+" 币";}
         internal static int Limit(int kind,int unit,int size)
@@ -29,6 +41,14 @@ namespace LaoWuCat
         {
             int limit=Limit(kind,unit,size);
             return unit==0?limit:coins<Need(kind,unit,size)?0:Math.Min(coins-Fee(unit),limit);
+        }
+        // Check room for the best possible result before a deal. In hold'em
+        // all opposing stacks can go to the same player. The other limits
+        // already include every counterparty or hand.
+        internal static long Budget(int kind,int unit,int size,long coins,long capacity)
+        {
+            long upside=(kind==2?size-1:1)*(long)Limit(kind,unit,size)-Fee(unit);
+            return unit!=0&&capacity<upside?0:Bring(kind,unit,size,coins);
         }
         internal static bool Fits(int kind,int unit,int size,long amount)
         {return amount>0&&amount<=MaxStake&&Valid(kind,unit)&&size>=Min(kind)&&size<=Max(kind)&&

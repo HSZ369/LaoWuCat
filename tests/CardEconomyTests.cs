@@ -43,6 +43,9 @@ namespace LaoWuCat
             foreach(int k in Enumerable.Range(0,4))foreach(int count in Enumerable.Range(CardRules.Min(k),CardRules.Max(k)-CardRules.Min(k)+1))
             foreach(int u in CardRules.Units){
                 int min=CardRules.Need(k,u,count),fee=u/2,cap=CardRules.Limit(k,u,count);
+                long upside=(k==2?count-1:1)*(long)cap-fee;
+                Check(CardRules.Budget(k,u,count,min,upside)>0&&
+                    (u==0||CardRules.Budget(k,u,count,min,upside-1)==0),"bound maximum win before dealing");
                 Check(CardRules.Fee(u)==fee&&CardRules.Bring(k,u,count,min)>0&&
                     (u==0||CardRules.Bring(k,u,count,min-1)==0)&&CardRules.Bring(k,u,count,cap+fee)==cap,"ready threshold");
                 Check(CardRules.Fits(k,u,count,cap)&&!CardRules.Fits(k,u,count,cap+1)&&

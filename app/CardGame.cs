@@ -58,9 +58,9 @@ namespace LaoWuCat
         readonly Queue<string> history=new Queue<string>();
         int[] deck;
         int cursor;
-        protected CardGame(int unit,long[] risk,int button,int seed,bool jokers)
+        protected CardGame(int unit,long[] risk,int button,int seed,bool jokers,bool texas=false)
         {
-            if(risk==null||risk.Length<2||risk.Length>4||unit<1||unit>CardRules.TopUnit||
+            if(risk==null||risk.Length<2||risk.Length>(texas?CardRules.Max(2):4)||unit<1||unit>CardRules.TopUnit||
                risk.Any(r=>r<1||r>CardRules.MaxStake)||button<0||button>=risk.Length)throw new ArgumentException("牌桌配置有误");
             N=risk.Length;Unit=unit;Button=button;Risk=(long[])risk.Clone();
             Delta=new long[N];Bets=new long[N];Hands=Enumerable.Range(0,N).Select(i=>new List<int>()).ToArray();

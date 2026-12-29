@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $AppPath,
     [Parameter(Mandatory = $true)] [string] $OutputPath,
-    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')] [string] $Version = '8.4.2',
+    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')] [string] $Version = '8.5.0',
     [switch] $TestBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -87,7 +87,8 @@ try {
     if ($TestBuild) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Checks.cs') -Destination $work }
     $icon = Join-Path $project 'assets\app.ico'
     if (Test-Path -LiteralPath $icon) { Copy-Item -LiteralPath $icon -Destination (Join-Path $work 'App.ico') }
-    # Share one copy of the original RGBA gift frame across both executables.
+    # The hero is 280 DIPs in Window.xaml. Package its display-size rendition
+    # once for both windows. Keep all full-resolution game textures intact.
     Add-Type -AssemblyName PresentationCore,WindowsBase
     $sheet = [IO.File]::OpenRead((Join-Path $project 'assets\original\gifts.png'))
     try {
@@ -95,8 +96,10 @@ try {
     } finally { $sheet.Dispose() }
     $edge = [int]($frame.PixelWidth / 3)
     $crop = [Windows.Media.Imaging.CroppedBitmap]::new($frame, [Windows.Int32Rect]::new($edge, 2*$edge, $edge, $edge))
+    $scale = [Math]::Min(1.0, 280.0 / $edge)
+    $display = [Windows.Media.Imaging.TransformedBitmap]::new($crop, [Windows.Media.ScaleTransform]::new($scale,$scale))
     $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
-    $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($crop))
+    $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($display))
     $png = [IO.File]::Create((Join-Path $work 'Hero.png'))
     try { $encoder.Save($png) } finally { $png.Dispose() }
     Push-Location -LiteralPath $work

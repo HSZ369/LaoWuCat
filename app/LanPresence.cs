@@ -53,8 +53,9 @@ namespace LaoWuCat
             internal readonly ChatPeer Chat=new ChatPeer();
             internal LanPlayer Card;
             internal IPEndPoint Address;
-            internal long Heard,Sequence,RpsUntil,RpsAnnounce,CardsUntil;
+            internal long Heard,Sequence,RpsUntil,RpsAnnounce,CardsUntil,SixUntil;
         }
+        internal bool CanSixCards(string id){return CanCards(id)&&Now<peers[id].SixUntil;}
         enum Mode { Battle, Rps, Cards }
         enum Step { Asking, Incoming, Accepted, Sealing, Opening, Hosting, Joining }
         sealed class Offer
@@ -121,7 +122,7 @@ namespace LaoWuCat
         internal LanPresence(Dispatcher dispatcher,int localPort,int[] remotePorts):this(dispatcher)
         {
             if(localPort<1024||localPort>65535||remotePorts==null||remotePorts.Length<1||
-                remotePorts.Length>4||remotePorts.Distinct().Count()!=remotePorts.Length||
+                remotePorts.Length>6||remotePorts.Distinct().Count()!=remotePorts.Length||
                 remotePorts.Any(p=>p<1024||p>65535||p==localPort))throw new ArgumentException("回环测试端口无效。");
             testBind=testTarget=IPAddress.Loopback;
             bindPorts=new[]{localPort};discoveryPorts=remotePorts.ToArray();
@@ -309,6 +310,7 @@ namespace LaoWuCat
                 foreach(var p in peers.Values.Where(p=>Now-p.Heard>=offlineMs).ToArray())Remove(p);
                 foreach(var p in peers.Values){
                     if(p.RpsUntil!=0&&Now>=p.RpsUntil){p.RpsUntil=0;dirty=true;}
+                    if(p.SixUntil!=0&&Now>=p.SixUntil){p.SixUntil=0;dirty=true;}
                     if(p.CardsUntil!=0&&Now>=p.CardsUntil){p.CardsUntil=0;dirty=true;}
                 }
                 PumpChat();
@@ -360,6 +362,12 @@ namespace LaoWuCat
                 peer.RpsUntil=Now+15000;
                 return;
             }
+            // Keep the original CARDS capability intact for 2–4 player rooms.
+            if(f[1]=="TEXAS"&&f.Length==5&&f[4]=="6"){
+                if(peer.SixUntil==0)dirty=true;
+                peer.SixUntil=Now+15000;
+                return;
+            }
             if(f[1]=="CARDS"&&f.Length==5&&f[4]=="1"){
                 if(peer.CardsUntil==0)dirty=true;
                 peer.CardsUntil=Now+15000;
@@ -394,7 +402,10 @@ namespace LaoWuCat
             if(Now>=peer.RpsAnnounce){
                 peer.RpsAnnounce=Now+2200;
                 Send(peer.Address,"RPS|"+Id+"|"+peer.Card.Id+"|1");
-                if(crypto!=null)Send(peer.Address,"CARDS|"+Id+"|"+peer.Card.Id+"|1");
+                if(crypto!=null){
+                    Send(peer.Address,"CARDS|"+Id+"|"+peer.Card.Id+"|1");
+                    Send(peer.Address,"TEXAS|"+Id+"|"+peer.Card.Id+"|6");
+                }
             }
         }
         void Remove(Peer p)
