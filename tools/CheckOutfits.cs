@@ -373,9 +373,9 @@ static class CheckOutfits
             var sizes=items.Cast<object>().GroupBy(i=>(int)group.GetValue(i)).OrderBy(g=>g.Key).Select(g=>g.Count()).ToArray();
             Console.WriteLine("Client "+app.GetName().Version+" catalog "+string.Join("/",sizes));
             var version=app.GetName().Version.ToString(3);
-            if(!new[]{"8.0.3","8.0.4","8.0.5","8.0.6","8.1.0","8.1.1","8.2.0","8.3.0","8.3.1","8.3.2","8.3.3","8.4.0","8.4.1","8.4.2","8.5.0"}.Contains(version))
+            if(!new[]{"8.0.3","8.0.4","8.0.5","8.0.6","8.1.0","8.1.1","8.2.0","8.3.0","8.3.1","8.3.2","8.3.3","8.4.0","8.4.1","8.4.2","8.5.0","8.5.1"}.Contains(version))
                 throw new Exception("Unexpected release "+version);
-            var expected=(version=="8.3.3"||version=="8.4.0"||version=="8.4.1"||version=="8.4.2"||version=="8.5.0")?new[]{66,136,130,124,150}:version=="8.0.3"?new[]{30,46,40,34,60}:new[]{app.GetName().Version>=new Version(8,0,6)?42:30,76,70,64,90};
+            var expected=(version=="8.3.3"||version=="8.4.0"||version=="8.4.1"||version=="8.4.2"||version=="8.5.0"||version=="8.5.1")?new[]{66,136,130,124,150}:version=="8.0.3"?new[]{30,46,40,34,60}:new[]{app.GetName().Version>=new Version(8,0,6)?42:30,76,70,64,90};
             if(!sizes.SequenceEqual(expected))throw new Exception("Release catalog mismatch");
             if(app.GetName().Version>=new Version(8,3,1))CheckFreeCat(app,catalog,cats,items);
             visual=app.GetType("LaoWuCat.CatVisual",true);

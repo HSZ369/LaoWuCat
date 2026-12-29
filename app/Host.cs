@@ -97,8 +97,10 @@ namespace LaoWuCat
             // profile preferences, panel visibility and pet animation state.
             try{Counter.Start();}
             catch(Exception){CounterUnavailable=true;Counter.Dispose();}
-            // 8.5.0 preserves historical credits. No new migration award.
+            // The older campaign is closed. Keep previously credited funds
+            // intact and commit the current upgrade reward before any play.
             S.CardGift842Processed=true;
+            Data.ApplyCardGift851(S);
             Panel.QueueCompensation(Compensation832.Apply(Data,S));
             RefreshTray();
             if(!Panel.SyncRequired(!startup)){
@@ -116,6 +118,8 @@ namespace LaoWuCat
                     Panel.ShowCompensation();
                 }
                 Panel.RemindUpdate(DateTime.UtcNow);
+                if(!S.CardGift851Processed&&ticks%15==0&&!closed)
+                    Data.ApplyCardGift851(S);
                 if(ticks%5==0&&dirty) Save();
                 if(shown!=S.Today){shown=S.Today;RefreshTray();}
             };

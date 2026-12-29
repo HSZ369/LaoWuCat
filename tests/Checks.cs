@@ -91,6 +91,8 @@ namespace LaoWuCat
                 if(args.Contains("v850-manual"))FeedFreshnessTests.Run();
                 if(args.Contains("card-ui"))CardUiTests();
                 if(args.Contains("card-gift"))CardGiftTests();
+                if(args.Contains("gift851-ui"))Gift851Window();
+                if(args.Contains("gift851"))Gift851.Run();
                 if(args.Contains("required-games"))RequiredGameTests();
                 if(args.Contains("required"))RequiredUpdateTests();
                 if(args.Contains("card-process"))CardPeerProcess(args);

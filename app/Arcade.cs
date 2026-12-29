@@ -22,7 +22,7 @@ namespace LaoWuCat
         bool CommitPlay(PlayBook next,long net)
         {
             if(savingPlay||host.Closed||PreparingRestart||next==null||net>PetState.MaxTotal||
-                net< -s.CardKeyIncome-s.CardGift842Value)return false;
+                net< -s.CardKeyIncome-s.CardGiftValue)return false;
             var before=s.Play;long old=s.CardNet;
             savingPlay=true;
             try{
@@ -114,16 +114,16 @@ namespace LaoWuCat
             Box(c,17,53,334,78,Ink,15);
             L(c,CardsPlaying&&table.Fee>0?"可用余额 · 预留入场费 "+F(table.Fee)+" 币":"当前可用",34,62,12,Sea,true);
             CardCoin(c,32,88,27);Num(c,F(VisibleCoins),70,79,VisibleCoins>999999999?21:27,Gold);
-            string[] fields={"敲键收入","8.4.2 更新奖励","其他余额调整","牌局输赢","已付入场费","老虎机净额","赛马净额","计币局战绩"};
-            string[] vals={"+"+F(s.CardKeyIncome),"+"+F(PetState.CardGift842Amount),CardRules.Signed(s.CardAdjustment),
+            string[] fields={"敲键收入","8.4.2 更新奖励","8.5.1 更新奖励","其他余额调整","牌局输赢","已付入场费","老虎机净额","赛马净额","计币局战绩"};
+            string[] vals={"+"+F(s.CardKeyIncome),"+"+F(s.CardGift842Value),"+"+F(s.CardGift851Value),CardRules.Signed(s.CardAdjustment),
                 CardRules.Signed(s.CardNet+s.CardFees-s.CardAdjustment-s.Play.Reels-s.Play.Races),
                 CardRules.Signed(-s.CardFees),CardRules.Signed(s.Play.Reels),CardRules.Signed(s.Play.Races),
                 F(s.CardRounds)+" 局  /  "+F(s.CardWins)+" 胜"};
             int row=0;
             for(int i=0;i<fields.Length;i++){
-                if(i==2&&s.CardAdjustment==0||i==1&&!s.CardGift842)continue;
-                L(c,fields[i],21,139+20*row,12,Sub);
-                L(c,vals[i],131,138.5+20*row,12.5,vals[i].StartsWith("+")?Green:Ink,true,214).TextAlignment=TextAlignment.Right;
+                if((i==1&&!s.CardGift842)||(i==2&&!s.CardGift851)||(i==3&&s.CardAdjustment==0))continue;
+                L(c,fields[i],21,138+18*row,12,Sub);
+                L(c,vals[i],131,137.5+18*row,12.5,vals[i].StartsWith("+")?Green:Ink,true,214).TextAlignment=TextAlignment.Right;
                 row++;
             }
             Paragraph(c,"每敲 1 次赚 20 币。计币牌局另收半个底注，友谊局和作废局免费。虚拟币不支持充值、转让或提现。",21,306,325,11.8);

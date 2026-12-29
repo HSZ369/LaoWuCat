@@ -5,26 +5,31 @@ namespace LaoWuCat
 {
     partial class Desk
     {
-        void ShowCardGift842()
+        void ShowCardGift(bool current)
         {
+            bool priorUnread=current&&s.CardGift842&&!s.CardGift842Seen;
             var c=Dialog("棋牌升级礼",325);
-            Chip(c,134,17,64,"8.4.2",Mint,Green);
-            CardFeltGift(c);
-            L(c,"已存入你的棋牌钱包，可以直接开局。",14,196,14,Ink,true,364,true);
-            L(c,"奖励单独记账，不增加敲键次数和抽奖券。",14,224,12,Sub,false,364,true);
+            Chip(c,134,17,64,current?"8.5.1":"8.4.2",Mint,Green);
+            CardFeltGift(c,current?s.CardGift851Value:s.CardGift842Value);
+            L(c,current?"升级礼已自动存入钱包，原有余额已保留。":"已存入你的棋牌钱包，可以直接开局。",14,196,14,Ink,true,364,true);
+            L(c,priorUnread?"之前的 8.4.2 奖励已保留，两笔可在明细中查看。":current?"每份旧存档仅领一次，可在棋牌明细中查看。":"奖励单独记账，不增加敲键次数和抽奖券。",14,224,12,Sub,false,364,true);
             B(c,20,266,116,41,"知道了",Dismiss,Soft,Green,12,14);
-            B(c,145,266,227,41,"去看新牌桌",delegate{Dismiss();OpenCards();});
-            s.CardGift842Seen=true;
+            B(c,145,266,227,41,current?"查看棋牌钱包":"去看新牌桌",delegate{
+                Dismiss();OpenCards();
+                if(current&&cardWindow!=null&&cardWindow.IsVisible&&!CardSeated&&!ArcadeOpen)CardShow("wallet");
+            });
+            if(current)s.CardGift851Seen=true;
+            if(!current||priorUnread)s.CardGift842Seen=true;
             host.Save();
             if(!host.Data.Failed)host.Save();
         }
-        void CardFeltGift(System.Windows.Controls.Canvas c)
+        void CardFeltGift(System.Windows.Controls.Canvas c,long amount)
         {
             var box=Box(c,20,58,352,122,Felt,17);
             box.Background=Art.Fade("#103F37","#247F64",17);
             L(c,"本次更新赠送棋牌币",39,77,13,Sea,true);
             CardCoin(c,38,112,33);
-            Num(c,"+"+F(PetState.CardGift842Amount),79,106,25,Gold);
+            Num(c,"+"+F(amount),79,106,25,Gold);
             CardFan(c,2,251,73,.96);
         }
         string[] compensation;
@@ -37,10 +42,14 @@ namespace LaoWuCat
         // normal home view, without covering chat, an invitation or a match.
         internal void ShowCompensation()
         {
-            if(!IsVisible||s.Mini||page!=0||modal||host.Closed||HasInvitation||CardSeated||GamesBlocked||
+            if(!IsVisible||s.Mini||page!=0||modal||host.Closed||HasInvitation||CardSeated||ArcadeOpen||GamesBlocked||
                 Updating||ArenaLive||WindowState==System.Windows.WindowState.Minimized)return;
+            if(s.CardGift851&&!s.CardGift851Seen){
+                ShowCardGift(true);
+                return;
+            }
             if(s.CardGift842&&!s.CardGift842Seen){
-                ShowCardGift842();
+                ShowCardGift(false);
                 return;
             }
             if(compensation==null)return;
