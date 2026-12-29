@@ -131,7 +131,8 @@ namespace LaoWuCat
             if(kind<0){
                 ArtCat(c,317,height/2,height*.88);
                 CardCoin(c,253,height-48,38);CardCoin(c,347,height-36,26);
-            }else CardFan(c,kind,275,(height-86)/2);
+            }else if(CardRules.IsMahjong(kind))MahjongFan(c,kind==5,260,(height-72)/2,1.04);
+            else CardFan(c,kind,275,(height-86)/2);
         }
         static void ArtCat(Canvas c,double x,double y,double size)
         {

@@ -47,6 +47,7 @@ namespace LaoWuCat
         {
             if(!ValidCards(game,unit)){Notify("牌桌设置无效，请重新选择。");return false;}
             if(!CanCards(id)){Notify("对方暂不支持棋牌，请确认双方已升级到 8.4.0。");return false;}
+            if(CardRules.IsMahjong(game)&&!CanMahjong(id)){Notify("邀请打麻将需要双方升级到 8.6.0。");return false;}
             seats.RemoveAll(s=>s.Link.IsStopped);
             if(Now<reserved||seats.Any(s=>!s.Hosting||s.Game!=game||s.Unit!=unit)){
                 Notify("请先离开当前房间。");return false;
@@ -63,7 +64,7 @@ namespace LaoWuCat
             int game,unit;
             if(f.Length!=7||!Int32.TryParse(f[5],System.Globalization.NumberStyles.None,Inv,out game)||
                 !Int32.TryParse(f[6],System.Globalization.NumberStyles.None,Inv,out unit)||
-                !ValidCards(game,unit)||f[5]!=game.ToString(Inv)||f[6]!=unit.ToString(Inv))return;
+                !ValidCards(game,unit)||CardRules.IsMahjong(game)&&!CanMahjong(peer.Card.Id)||f[5]!=game.ToString(Inv)||f[6]!=unit.ToString(Inv))return;
             Request(peer,key,Mode.Cards,game,unit);
         }
 

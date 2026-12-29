@@ -83,6 +83,14 @@ namespace LaoWuCat
                 if(args.Contains("fit"))ReviewFit(false);
                 if(args.Contains("grid"))ReviewFit(true);
                 if(args.Contains("skins"))VerifySkins();
+                if(args.Contains("table-chat"))CardRoomChatTests.Run();
+                if(args.Contains("table-chat-ui"))TableChatWindows();
+                if(args.Contains("mj-scenes"))MahjongVisual();
+                if(args.Contains("mj-ui"))MahjongWindows();
+                if(args.Contains("mj-peer"))MahjongNetworkTests.Run(args);
+                if(args.Contains("mj-journal"))MahjongJournalTests.Run();
+                if(args.Contains("mj-game"))MahjongGameTests.Run();
+                if(args.Contains("mj-solver"))MahjongSolverTests.Run();
                 if(args.Contains("v850-reels")){ReelChecks.Run();ReelChecks.OnDesk();}
                 if(args.Contains("v850-derby")){DerbyChecks.Run();DerbyChecks.OnDesk();}
                 if(args.Contains("v850-garden"))GardenChecks.Run();

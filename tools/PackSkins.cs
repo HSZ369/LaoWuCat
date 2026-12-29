@@ -8,6 +8,16 @@ namespace LaoWuCat
 {
     static class PackSkins
     {
+        static byte[] DecodeColor(byte[] encoded,int w,int h)
+        {
+            using(var input=new MemoryStream(encoded,false)){
+                BitmapSource image=new JpegBitmapDecoder(input,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.OnLoad).Frames[0];
+                if(image.PixelWidth!=w||image.PixelHeight!=h)throw new InvalidDataException("Skin dimensions changed");
+                if(image.Format!=PixelFormats.Bgr32)image=new FormatConvertedBitmap(image,PixelFormats.Bgr32,null,0);
+                var pixels=new byte[w*h*4];image.CopyPixels(pixels,w*4,0);
+                return pixels;
+            }
+        }
         [STAThread]
         static void Main(string[] args)
         {
@@ -56,9 +66,19 @@ namespace LaoWuCat
             using(var data=new MemoryStream()){
                 using(var jpeg=new MemoryStream()){
                     encoder.Save(jpeg);
+                    byte[] original=jpeg.ToArray();
+                    byte[] compact=OptimizeSkinJpeg.Pack(original);
+                    // Preserve every channel value the stock Windows decoder
+                    // returns, including pixels that are normally transparent.
+                    if(!Object.ReferenceEquals(compact,original)){
+                        var before=DecodeColor(original,w,h);
+                        var after=DecodeColor(compact,w,h);
+                        for(int i=0;i<before.Length;i++)
+                            if(before[i]!=after[i])throw new InvalidDataException("Entropy recoding changed a pixel");
+                    }
                     using(var writer=new BinaryWriter(data,System.Text.Encoding.UTF8,true)){
-                        writer.Write(SkinTexture.Magic);writer.Write(w);writer.Write(h);writer.Write((int)jpeg.Length);
-                        jpeg.Position=0;jpeg.CopyTo(data);
+                        writer.Write(SkinTexture.Magic);writer.Write(w);writer.Write(h);writer.Write(compact.Length);
+                        writer.Write(compact);
                     }
                 }
                 using(var z=new DeflateStream(data,CompressionMode.Compress,true))z.Write(alpha,0,alpha.Length);

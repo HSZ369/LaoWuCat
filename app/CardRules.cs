@@ -6,7 +6,8 @@ namespace LaoWuCat
 {
     internal static class CardRules
     {
-        internal static readonly string[] Names={"斗地主","21 点","德州扑克","斗牛"};
+        internal static readonly string[] Names={"斗地主","21 点","德州扑克","斗牛","长沙麻将","红中麻将"};
+        internal static bool IsMahjong(int kind){return kind==4||kind==5;}
         internal const int MaxRecommendedUnit=5000,TopUnit=100000,MaxStake=40*TopUnit;
         internal static readonly int[] Units={0,10,50,100,500,1000,2000,MaxRecommendedUnit,10000,20000,50000,TopUnit};
         internal static int Fee(int unit){return unit/2;}
@@ -17,9 +18,9 @@ namespace LaoWuCat
                 (best==0||coins>=3L*(Limit(kind,u,size)+Fee(u))))best=u;
             return best;
         }
-        internal static bool Valid(int kind,int unit){return kind>=0&&kind<4&&Units.Contains(unit);}
+        internal static bool Valid(int kind,int unit){return kind>=0&&kind<Names.Length&&Units.Contains(unit);}
         internal static int Max(int kind){return kind==0?3:kind==2?6:4;}
-        internal static int Min(int kind){return kind==0?3:2;}
+        internal static int Min(int kind){return IsMahjong(kind)?4:kind==0?3:2;}
         internal static int OpeningSeat(int size)
         {
             if(size<2||size>Max(2))throw new ArgumentOutOfRangeException("size");
@@ -61,11 +62,13 @@ namespace LaoWuCat
             if(kind==0)return new CardLandlord(u,risk,button,seed);
             if(kind==1)return new CardBlackjack(u,risk,button,seed);
             if(kind==2)return new CardTexas(u,risk,button,seed);
+            if(IsMahjong(kind))return new CardMahjong(u,risk,button,seed,kind==5);
             return new CardBull(u,risk,button,seed);
         }
         internal static string Signed(long v){return (v>0?"+":"")+v.ToString("N0");}
         internal static string Explain(int kind)
         {
+            if(IsMahjong(kind))return MahjongRules.Summary(kind==5);
             switch(kind){
             case 0:return "三人各发 17 张，轮流叫 1 至 3 分，最高者当地主并拿 3 张底牌。地主先出，另两位农民合作。\n\n点击手牌选择或取消，同型同张数才能压过。可出单张、对子、三带、顺子、连对、飞机、四带二、炸弹和王炸等。顺子至少五张，不含 2 和王。连续两人不出时领出新牌。\n\n一位农民先打完，两位农民都赢。每份从底注 × 叫分开始，炸弹、王炸和春天翻倍，最多 12 倍。地主收付两份，农民各一份。";
             case 1:return "每位玩家单独对战电脑庄家。先下注再发牌，尽量接近 21 点，超过就输。A 算 1 或 11，花牌算 10。庄家不足 17 点继续要牌，软 17 停牌。\n\n开局同点对子可分牌一次。分 A 后各补一张即停。两张牌时可加倍并只补一张，余额须足够。分牌后先玩左手，再玩右手。\n\n起手未分牌的 21 点胜出赔 3 比 2，普通胜负按下注额结算，同点退回。双方都是天生 21 点则和局。";

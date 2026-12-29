@@ -34,6 +34,7 @@ namespace LaoWuCat
     internal sealed class CardView
     {
         public CardSeatView[] Seats;
+        public MahjongView Mahjong;
         public List<CardOption> Actions=new List<CardOption>();
         public int[] Board=new int[0],Trick=new int[0],Hint=new int[0],Extra=new int[0];
         public int Turn=-1,LastSeat=-1;

@@ -19,11 +19,13 @@ namespace LaoWuCat
         public CardPerson[] People;
         public CardView View;
         public CardMove Move;
+        public int Ply;
+        public string Seal,Replay;
     }
 
     // The room is confined to the UI dispatcher. A socket is permanently tied
     // to one guest. Guests submit decisions, never seat numbers or results.
-    internal sealed class CardRoom:IDisposable
+    internal sealed partial class CardRoom:IDisposable
     {
         sealed class Guest
         {
@@ -48,6 +50,32 @@ namespace LaoWuCat
         string round="",lastPaid="";
         bool waiting;
         CardGame game;
+        MahjongJournal journal;
+        internal bool TilesGame{get{return CardRules.IsMahjong(Kind);}}
+        internal IList<CardView> Review{get{return journal!=null&&View!=null&&View.Over?journal.Frames:null;}}
+        internal int TileStep{get{return journal==null?-1:journal.Step;}}
+        internal bool Paused{get;private set;}
+        internal bool FastBots;
+        internal bool AutoTiles{get;private set;}
+        DateTime assistAt;
+        internal void ToggleTilesAI()
+        {
+            if(!TilesGame||!Playing||Disposed)return;
+            AutoTiles=!AutoTiles;ScheduleAssist();Change();
+        }
+        void ScheduleAssist()
+        {
+            if(!Playing)AutoTiles=false;
+            assistAt=DateTime.UtcNow.AddMilliseconds(FastBots&&Humans==1?420:1150);
+        }
+        DateTime stopped;
+        internal void PauseTiles(bool pause)
+        {
+            if(!TilesGame||!Hosting||!Playing||Humans!=1||Paused==pause)return;
+            if(pause)stopped=DateTime.UtcNow;
+            else next+=DateTime.UtcNow-stopped;
+            Paused=pause;Change();
+        }
         internal readonly bool Hosting;
         internal readonly int Kind,Unit;
         internal int Size{get;private set;}
@@ -61,6 +89,7 @@ namespace LaoWuCat
         internal bool Ready{get{return Connected&&Me<People.Length&&People[Me].Ready;}}
         internal Func<bool> BlockNewRounds {private get;set;}
         internal Func<string,bool> AllowsSix {private get;set;}
+        internal Func<string,bool> AllowsMahjong {private get;set;}
         bool SupportsSix(string id){return AllowsSix==null||AllowsSix(id);}
         internal bool LockedForUpdate{get{return BlockNewRounds!=null&&BlockNewRounds();}}
         internal bool CanStart{get{return !LockedForUpdate&&Hosting&&Connected&&!Playing&&guests.All(x=>x.Person.Ready)&&Stake>0;}}
@@ -72,7 +101,7 @@ namespace LaoWuCat
         internal CardPerson[] People{get;private set;}
         internal event Action Changed;
         internal bool Has(string id){return guests.Any(x=>x.Id==id);}
-        internal int Seconds{get{return Math.Max(0,Math.Min(Timeout,(int)Math.Ceiling((next-DateTime.UtcNow).TotalSeconds)));}}
+        internal int Seconds{get{return Math.Max(0,Math.Min(Timeout,(int)Math.Ceiling((next-(Paused?stopped:DateTime.UtcNow)).TotalSeconds)));}}
 #if TEST
         internal CardGame TestGame{get{return game;}}
         internal void TestStep(){if(Hosting&&Playing)Step(true);}
@@ -105,12 +134,12 @@ namespace LaoWuCat
         internal void Add(CardWire wire,LanPlayer peer)
         {
             if(wire==null)throw new ArgumentNullException("wire");
-            if(Disposed||peer==null||Has(peer.Id)||Hosting&&(!CanInvite||Size>4&&!SupportsSix(peer.Id))||!Hosting&&guests.Count>0){
+            if(Disposed||peer==null||Has(peer.Id)||TilesGame&&AllowsMahjong!=null&&!AllowsMahjong(peer.Id)||Hosting&&(!CanInvite||Size>4&&!SupportsSix(peer.Id))||!Hosting&&guests.Count>0){
                 wire.Dispose();return;
             }
             if(Hosting&&View!=null)Reset("新朋友入座，请重新准备");
             var guest=new Guest{Id=peer.Id,Wire=wire,Person=new CardPerson{Name=peer.Name,Skin=peer.Skin}};
-            guests.Add(guest);
+            guests.Add(guest);ChatJoin(guest);
             wire.Connected+=delegate{
                 if(Disposed||!guests.Contains(guest))return;
                 guest.Online=true;guest.Heard=DateTime.UtcNow;
@@ -123,7 +152,7 @@ namespace LaoWuCat
         void Drop(Guest g,string reason)
         {
             if(Disposed||!guests.Remove(g))return;
-            g.Wire.Dispose();bool cancelled=Playing;
+            ChatLeave(g);g.Wire.Dispose();bool cancelled=Playing;
             if(!Hosting){
                 Status=cancelled?"连接中断，本局未结算":"房主已离开牌桌";
                 Dispose();Change();return;
@@ -133,7 +162,7 @@ namespace LaoWuCat
         }
         void Reset(string note)
         {
-            game=null;View=null;round="";Status=note;
+            game=null;journal=null;Paused=AutoTiles=false;View=null;round="";Status=note;
             foreach(var x in guests){x.Person.Ready=false;x.Person.Budget=0;}
             Roster();
         }
@@ -169,18 +198,21 @@ namespace LaoWuCat
             revision++;
             if(game==null)Roster();
             View=game==null?null:game.View(0);
+            if(journal!=null){journal.AddHost(View);ScheduleAssist();}
             if(View!=null&&View.Over&&lastPaid!=round){
-                Settle();button=(game.Button+1)%Size;
+                Settle();button=TilesGame?View.Mahjong.NextDealer:(game.Button+1)%Size;
                 foreach(var guest in guests){guest.Person.Ready=false;guest.Person.Budget=0;}
             }
             for(int i=0;i<guests.Count;i++){
                 var peer=guests[i];if(!peer.Online)continue;
-                if(!Send(peer,new CardPacket{Type="table",Kind=Kind,Unit=Unit,Me=i+1,Size=Size,Revision=revision,
-                    People=People,Note=Status,Round=round,Seconds=Seconds,Receipt=peer.Receipt,View=game==null?null:game.View(i+1)})){
+                var packet=new CardPacket{Type="table",Kind=Kind,Unit=Unit,Me=i+1,Size=Size,Revision=revision,
+                    People=People,Note=Status,Round=round,Seconds=Seconds,Receipt=peer.Receipt,View=game==null?null:game.View(i+1)};
+                if(journal!=null)journal.Write(packet);
+                if(!Send(peer,packet)){
                     Drop(peer,"发送失败");return;
                 }
             }
-            Change();
+            ChatPublish();Change();
         }
         // For a non-cash practice game no balance or stats are written. For
         // a coin game a single terminal result is committed in the same save as
@@ -204,7 +236,8 @@ namespace LaoWuCat
             if(risk.Any(x=>!CardRules.Fits(Kind,Unit,Size,x)))return false;
             if(button<0)button=CardRules.OpeningSeat(Size);
             game=CardRules.Create(Kind,Unit,risk,button);approved=risk[0];
-            round=Guid.NewGuid().ToString("N");Status="";
+            round=Guid.NewGuid().ToString("N");Status="";Paused=false;
+            journal=TilesGame?new MahjongJournal(round,(CardMahjong)game,Kind==5):null;
             Clock();Broadcast();return true;
         }
         internal bool ToggleReady()
@@ -216,27 +249,30 @@ namespace LaoWuCat
         }
         internal bool Act(CardMove move)
         {
-            if(!Connected||waiting||!Playing||View.Turn!=Me||move==null||move.Amount<0||move.Amount>approved)return false;
+            if(!Connected||waiting||Paused||!Playing||View.Turn!=Me||move==null||move.Amount<0||move.Amount>approved)return false;
             if(Hosting)return Play(0,move);
             if(!Send(guests[0],new CardPacket{Type="move",Revision=revision,Round=round,Move=move}))return false;
             waiting=true;Change();return true;
         }
         bool Play(int seat,CardMove move)
         {
-            if(!Hosting||!Playing||!game.Apply(seat,move))return false;
+            if(!Hosting||Paused||!Playing||game.Turn!=seat||move==null)return false;
+            if(TilesGame&&move.Id=="assist")move=game.Bot(seat);
+            if(move==null||!game.Apply(seat,move))return false;
+            if(journal!=null)journal.Log(move);
             Clock();Broadcast();return true;
         }
         void Clock()
         {
-            next=DateTime.UtcNow.AddMilliseconds(game.Over?0:People[game.Turn].AI?(Kind==0?760:900):Timeout*1000);
+            next=DateTime.UtcNow.AddMilliseconds(game.Over?0:People[game.Turn].AI?(TilesGame?(FastBots&&Humans==1?320:900):Kind==0?760:900):Timeout*1000);
         }
         void Step(bool testing)
         {
-            if(!Hosting||!Playing||!testing&&DateTime.UtcNow<next)return;
+            if(!Hosting||Paused||!Playing||!testing&&DateTime.UtcNow<next)return;
             int i=game.Turn;
             var move=game.Bot(i);
             // Never make a large discretionary bet for an absent human.
-            if(!testing&&!People[i].AI){
+            if(!testing&&!TilesGame&&!People[i].AI){
                 var opts=game.View(i).Actions;
                 string id=new[]{"check","fold","bet1","wait","stand","bid0","pass"}.FirstOrDefault(x=>opts.Any(o=>o.Id==x));
                 if(id!=null)move=new CardMove(id);
@@ -251,12 +287,17 @@ namespace LaoWuCat
                 if(g.Online&&utc>=heartbeat&&!Send(g,new CardPacket{Type="alive"}))Drop(g,"发送失败");
             }
             if(utc>=heartbeat)heartbeat=utc.AddSeconds(15);
+            if(AutoTiles&&Playing&&!Paused&&View.Turn==Me&&!waiting&&utc>=assistAt){
+                ScheduleAssist();
+                Act(new CardMove("assist"));return;
+            }
             if(Hosting&&Playing&&utc>=next)Step(false);
         }
         void Receive(Guest g,string text)
         {
             if(Disposed||!g.Online||!guests.Contains(g))return;
             var now=DateTime.UtcNow;g.Heard=now;
+            if(ReceiveChat(g,text))return;
             if((now-g.Window).TotalSeconds>=2){g.Queue=0;g.Window=now;}
             if(++g.Queue>90||text==null||text.Length>16384||text.IndexOf("__type",StringComparison.OrdinalIgnoreCase)>=0){Drop(g,"无效数据");return;}
             CardPacket p;
@@ -276,7 +317,7 @@ namespace LaoWuCat
                 if(p.Type=="move"){
                     if(!Playing||p.Revision!=revision||p.Round!=round)return;
                     if(p.Move!=null&&Text(p.Move.Id,12)&&p.Move.Amount>=0&&p.Move.Amount<=g.Person.Budget&&
-                        Cards(p.Move.Cards,20)&&Play(guests.IndexOf(g)+1,p.Move))return;
+                        (TilesGame?p.Move.Cards!=null&&p.Move.Cards.Length==0&&p.Move.Amount<28:Cards(p.Move.Cards,20))&&Play(guests.IndexOf(g)+1,p.Move))return;
                     Broadcast();return;
                 }
                 Drop(g,"意外操作");return;
@@ -284,11 +325,13 @@ namespace LaoWuCat
             if(!Accept(p)){Drop(g,"牌桌状态无法核对");return;}
             bool newRound=p.View!=null&&round!=p.Round;
             if(p.View==null){
+                journal=null;
                 if(!p.People[p.Me].Ready&&p.Receipt==sent)approved=0;
             }else if(newRound&&!p.View.Over)approved=p.People[p.Me].Budget;
             People=p.People;View=p.View;Me=p.Me;Size=p.Size;revision=p.Revision;round=p.Round;
             next=DateTime.UtcNow.AddSeconds(p.Seconds);Status=p.Note;waiting=p.Receipt<sent;
             if(View!=null&&View.Over)Settle();
+            if(TilesGame)ScheduleAssist();
             Change();
         }
         static bool Text(string s,int max)
@@ -320,7 +363,16 @@ namespace LaoWuCat
                 v.LastSeat< -1||v.LastSeat>=p.Size||!Cards(v.Board,20)||!Cards(v.Trick,20)||!Cards(v.Extra,16)||
                 !Cards(v.Hint,20)||!Text(v.Stage,20)||!Text(v.Note,120)||!Text(v.Detail,120)||v.Pot<0||v.Pot>cap*p.Size||
                 v.History==null||v.History.Length>10||v.History.Any(t=>!Text(t,120))||
-                v.Actions==null||v.Actions.Count>6||(v.Actions.Count!=0)!=(v.Turn==p.Me))return false;
+                v.Actions==null||v.Actions.Count>(TilesGame?14:6)||(v.Actions.Count!=0)!=(v.Turn==p.Me))return false;
+            if(TilesGame){
+                if(!MahjongJournal.Shape(p)||p.Size!=4||!v.Over&&p.People.Any(z=>z.Budget!=cap)||
+                    v.Over&&p.Round!=lastPaid&&(approved!=cap||v.Seats[p.Me].Delta< -approved))return false;
+                var log=fresh?new MahjongJournal(p):journal;
+                if(log==null||!log.Receive(p))return false;
+                journal=log;
+                return true;
+            }
+            if(v.Mahjong!=null)return false;
             foreach(var a in v.Actions)if(a==null||!Text(a.Id,12)||!Text(a.Title,20)||a.Min<0||a.Min>a.Max||a.Max>cap||a.Step<1||a.Step>cap)return false;
             foreach(var x in v.Seats)if(x==null||!Cards(x.Cards,24)||x.Count<0||x.Count>24||
                 !Text(x.Label,80)||!Text(x.Role,30)||x.Bet<0||x.Bet>cap||x.Stack<0||x.Stack>(Kind==2&&v.Over?cap*p.Size:cap)||
@@ -359,9 +411,9 @@ namespace LaoWuCat
         public void Dispose()
         {
             if(Disposed)return;
-            Disposed=true;
+            Disposed=true;CloseChat();
             foreach(var g in guests.ToArray())g.Wire.Dispose();
-            guests.Clear();View=null;game=null;approved=0;
+            guests.Clear();View=null;game=null;journal=null;Paused=false;approved=0;
         }
     }
 }

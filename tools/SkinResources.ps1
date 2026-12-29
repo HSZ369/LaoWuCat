@@ -30,7 +30,7 @@ foreach($key in $skins.Keys){
     $packed="assets\breeds\$key.lwskin"
     if(Test-Path -LiteralPath $inputPath -PathType Leaf){
         if(!$packer){
-            $sources=@('app\SkinTexture.cs','tools\PackSkins.cs')
+            $sources=@('app\SkinTexture.cs','tools\PackSkins.cs','tools\OptimizeSkinJpeg.cs')
             $fingerprint=($sources | ForEach-Object {(Get-FileHash -LiteralPath $_).Hash.Substring(0,12)}) -join ''
             $dir=Join-Path $CacheRoot "skinpack\$fingerprint"
             [void][IO.Directory]::CreateDirectory($dir)
