@@ -422,29 +422,84 @@ namespace LaoWuCat
             if(!h.Red)score-=Math.Min(4,stage/13)*Math.Min(h.Out[t],3)*13;
             return score;
         }
-        static int Best(Hand h,out int score)
+        // When one improvement away from ready, distinguish moves that open
+        // a broad, live wait from those that leave only an exhausted pair.
+        static int Routes(Hand h)
+        {
+            if(Distance(h)!=1)return 0;
+            int routes=0;
+            for(int t=0;t<h.Limit;t++){
+                int n=h.Left(t);if(n==0)continue;
+                h.Closed[t]++;
+                if(Distance(h)<=0){
+                    int best=0;
+                    for(int d=0;d<27;d++)if(d!=t&&h.Closed[d]>0){
+                        h.Closed[d]--;h.Out[d]++;
+                        if(Distance(h)<=0){
+                            int outs=0;
+                            for(int j=0;j<h.Limit;j++){
+                                int live=h.Left(j);if(live==0)continue;
+                                h.Closed[j]++;
+                                int kind=Shape(h,false);
+                                if(kind!=0)outs+=live*(h.Red?1:1+Math.Min(2,Value(kind)));
+                                h.Closed[j]--;
+                            }
+                            best=Math.Max(best,outs);
+                        }
+                        h.Closed[d]++;h.Out[d]--;
+                    }
+                    routes+=n*Math.Min(best,20);
+                }
+                h.Closed[t]--;
+            }
+            return routes;
+        }
+        static int Best(Hand h,out int score,int[] danger=null,bool plan=false)
         {
             int stage=0;
             for(int i=0;i<h.Limit;i++)stage+=h.Out[i];
             int chosen=-1;
             score=Int32.MinValue;
+            int[] scores=plan?new int[h.Limit]:null;
             for(int t=0;t<h.Limit;t++)if(h.Closed[t]>0){
                 if(t==27&&chosen>=0)continue;
                 int cost=Keep(h,t,stage);
                 h.Closed[t]--;h.Out[t]++;
                 int value=Future(h)-cost;
                 h.Closed[t]++;h.Out[t]--;
+                if(danger!=null&&t<danger.Length)value-=danger[t];
+                if(plan)scores[t]=value;
                 if(value>score){chosen=t;score=value;}
+            }
+            if(plan&&score>=169000&&score<1000000){
+                int floor=score-1400;
+                for(int t=0;t<27;t++)if(scores[t]>=floor){
+                    h.Closed[t]--;h.Out[t]++;
+                    int value=scores[t]+Routes(h)*6;
+                    h.Closed[t]++;h.Out[t]--;
+                    if(value>score){chosen=t;score=value;}
+                }
             }
             return chosen;
         }
-        internal static int Discard(bool red,int[] hand,int[][] melds,int[] visible=null)
+        internal static int Discard(bool red,int[] hand,int[][] melds,int[] visible=null,int[] danger=null)
         {
             Hand h=Read(red,hand,melds,visible,14);
             if(h==null)return -1;
             BeginAdvice();
             int score;
-            return Best(h,out score);
+            return Best(h,out score,danger,true);
+        }
+        // The score before replacing a tile and after forming a kong is on
+        // the same scale as a pass or the best available discard.
+        internal static int Position(bool red,int[] hand,int[][] melds,int[] visible)
+        {
+            bool full=hand.Length%3==2;
+            Hand h=Read(red,hand,melds,visible,full?14:13);
+            if(h==null)return -10000000;
+            BeginAdvice();
+            if(!full)return Future(h);
+            int score;Best(h,out score);return score;
         }
 
         // Choices are complete three/four tile melds, including the incoming
@@ -471,10 +526,19 @@ namespace LaoWuCat
                 }
                 if(!valid||!used||!after.AddMeld(g))continue;
                 int value;
-                if(g.Length==4)value=Future(after)+260;
+                if(g.Length==4){
+                    value=Future(after);
+                    // In red-dragon play the discarded kong pays three
+                    // units even on a draw. Take the sure points and the
+                    // replacement unless a broad live wait would be lost.
+                    if(red){
+                        if(benchmark>=1000000&&value<1000000&&benchmark<1005400)value=benchmark;
+                        value+=value>=1000000?5600:19000;
+                    }else value+=260;
+                }
                 else{
                     if(Best(after,out value)<0)continue;
-                    value-=red?420:220;
+                    value-=red?300:220;
                 }
                 // Never trade a live wait for a non-ready hand to earn a kong.
                 if(benchmark>=1000000&&value<1000000)continue;

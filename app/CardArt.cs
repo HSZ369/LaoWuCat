@@ -87,9 +87,22 @@ namespace LaoWuCat
             if(id<0)return "暗牌";
             return (id<52?new[]{"梅花","方块","红桃","黑桃"}[id%4]:"")+CardGame.Face(id);
         }
-        static Artwork PlayingCard(Canvas c,int id,double x,double y,double w,bool selected=false,double angle=0)
+        static Artwork PlayingCard(Canvas c,int id,double x,double y,double w,bool selected=false,double angle=0,LandInfo land=null,CardLandlord.Declared form=null)
         {
-            var image=A(c,new Artwork(w,w*1.375,64,88,d=>CardPaint(d,id,selected,w<44)),x,y);
+            string badge=CardLandlord.Badge(id,land);
+            var image=A(c,new Artwork(w,w*1.375,64,88,d=>{
+                if(badge==""){CardPaint(d,id,selected,w<44);return;}
+                bool ground=badge=="地";
+                string edge=ground?"#187264":"#AB550C",ink=ground?"#0D5349":"#813D0C";
+                Art.Box(d,1,2,62,84,8,selected?"#FFDE91":ground?"#DAFAE9":"#FFF2C9",selected?"#E9681F":edge,selected?3:1.7);
+                int suit=id%4;
+                string rank=form==null?CardGame.Face(id):CardLandlord.FaceOf(form.Faces[id]);
+                CardLetter(d,rank,32,24,rank.Length>1?33:38,suit==1||suit==2?"#BC3027":"#123737");
+                Art.Box(d,5,47,54,34,6,edge);
+                if(form==null){
+                    CardLetter(d,badge,21,63,23,White);Pip(d,suit,44,63,17,White);
+                }else CardLetter(d,badge+CardGame.Face(id),32,63,CardGame.Face(id)=="10"?18:22,White);
+            }),x,y);
             if(angle!=0){image.RenderTransformOrigin=new Point(.5,.88);image.RenderTransform=new RotateTransform(angle);}
             return image;
         }

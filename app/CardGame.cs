@@ -9,6 +9,7 @@ namespace LaoWuCat
     internal sealed class CardMove
     {
         public string Id;
+        public int Declaration;
         public long Amount;
         public int[] Cards;
         public CardMove() {}
@@ -28,11 +29,12 @@ namespace LaoWuCat
         public int[] Cards=new int[0];
         public int Count;
         public string Role="",Label="";
-        public long Bet,Delta,Stack;
+        public long Bet,Delta,Stack,Committed;
         public bool Folded;
     }
     internal sealed class CardView
     {
+        public LandInfo Land;
         public CardSeatView[] Seats;
         public MahjongView Mahjong;
         public List<CardOption> Actions=new List<CardOption>();
@@ -59,10 +61,10 @@ namespace LaoWuCat
         readonly Queue<string> history=new Queue<string>();
         int[] deck;
         int cursor;
-        protected CardGame(int unit,long[] risk,int button,int seed,bool jokers,bool texas=false)
+        protected CardGame(int unit,long[] risk,int button,int seed,bool jokers,bool texas=false,bool uncapped=false)
         {
             if(risk==null||risk.Length<2||risk.Length>(texas?CardRules.Max(2):4)||unit<1||unit>CardRules.TopUnit||
-               risk.Any(r=>r<1||r>CardRules.MaxStake)||button<0||button>=risk.Length)throw new ArgumentException("牌桌配置有误");
+               risk.Any(r=>r<1||r>(uncapped?CardRules.LandExposure(unit):CardRules.MaxStake))||button<0||button>=risk.Length)throw new ArgumentException("牌桌配置有误");
             N=risk.Length;Unit=unit;Button=button;Risk=(long[])risk.Clone();
             Delta=new long[N];Bets=new long[N];Hands=Enumerable.Range(0,N).Select(i=>new List<int>()).ToArray();
             Labels=Enumerable.Repeat("",N).ToArray();

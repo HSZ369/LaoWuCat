@@ -213,7 +213,7 @@ namespace LaoWuCat
             bool cards=CardRules.Valid(cardKind,cardUnit);
             card=new Card(cards?"棋牌邀请":rps?"猜拳邀请":"好友约战",224);
             var c=card.Body;
-            Header(c,cards?"好友邀你玩"+CardRules.Names[cardKind]:rps?"好友邀你猜拳":rematch?"好友想再来一局":"好友约战",false);
+            Header(c,cards?"好友邀你玩"+CardRules.GameName(cardKind):rps?"好友邀你猜拳":rematch?"好友想再来一局":"好友约战",false);
             Box(c,16,48,308,84,15,null).Background=Art.Fade("#123E3A","#23795F",12);
             At(c,new Artwork(308,84,308,84,d=>{
                 d.PushClip(new RectangleGeometry(new Rect(0,0,308,84),15,15));
@@ -233,7 +233,7 @@ namespace LaoWuCat
                 Box(c,208,98,1,12,0,"#55FFFFFF");
                 Text(c,ShortId(player),221,94,90,13,"#C7F3D8",true);
             }
-            Text(c,cards?(cardUnit==0?"友谊局不扣游戏币，入座后点准备开玩。":"入场费 "+CardRules.Fee(cardUnit).ToString("N0",CultureInfo.InvariantCulture)+" 币，入座后确认准备。"):rps?"每轮 5 秒，来不及选会由 AI 代出。":"同意后，两只猫会在桌面自动开打。",18,143,304,13,Sub);
+            Text(c,cards?(cardUnit==0?"友谊局不扣游戏币，入座后点准备开玩。":"入场费 "+CardRules.Fee(cardUnit).ToString("N0",CultureInfo.InvariantCulture)+(CardRules.Uncapped(cardKind)?" 币，入座后确认带入额。":" 币，入座后确认准备。")):rps?"每轮 5 秒，来不及选会由 AI 代出。":"同意后，两只猫会在桌面自动开打。",18,143,304,13,Sub);
             ButtonAt(c,16,172,104,36,"拒绝",()=>Close(false),"#EDF2EE",Ink);
             ButtonAt(c,130,172,194,36,"同意",()=>Close(true));
             Present(card,0,reply);

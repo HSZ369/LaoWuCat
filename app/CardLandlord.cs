@@ -4,21 +4,26 @@ using System.Linq;
 
 namespace LaoWuCat
 {
-    internal sealed class CardLandlord : CardGame
+    internal sealed partial class CardLandlord : CardGame
     {
-        enum Kind { None, Single, Pair, Three, ThreeOne, ThreeTwo, Straight, Pairs, Plane, Wings, Twins, FourTwo, FourPairs, Bomb, Rocket }
+        internal enum Kind { None, Single, Pair, Three, ThreeOne, ThreeTwo, Straight, Pairs, Plane, Wings, Twins, FourTwo, FourPairs, Bomb, Rocket }
         static readonly string[] names={"","单张","对子","三张","三带一","三带一对","顺子","连对","飞机","飞机带单","飞机带对","四带二","四带两对","炸弹","王炸"};
-        struct Play
+        internal struct Play
         {
             internal readonly Kind Type;
-            internal readonly int High,Size;
-            internal Play(Kind type,int high,int size){Type=type;High=high;Size=size;}
+            internal readonly int High,Size,Grade;
+            internal Play(Kind type,int high,int size,int grade=0){Type=type;High=high;Size=size;Grade=type==Kind.Bomb&&grade==0?2:grade;}
+            internal int Code{get{return Type==Kind.None?0:(((int)Type*21+Size)*5+Grade)*16+High;}}
             internal bool Bomb {get{return Type==Kind.Bomb||Type==Kind.Rocket;}}
             internal bool Beats(Play prior)
             {
                 if(Type==Kind.None||prior.Type==Kind.Rocket)return false;
                 if(prior.Type==Kind.None||Type==Kind.Rocket)return true;
                 if(Type==Kind.Bomb&&prior.Type!=Kind.Bomb)return true;
+                if(Type==Kind.Bomb&&prior.Type==Kind.Bomb){
+                    if(Size!=prior.Size)return Size>prior.Size;
+                    if(Grade!=prior.Grade)return Grade>prior.Grade;
+                }
                 return Type==prior.Type&&Size==prior.Size&&High>prior.High;
             }
         }
@@ -43,6 +48,10 @@ namespace LaoWuCat
             return Identify(counts,cards.Length);
         }
         internal static string Combination(int[] cards){return names[(int)Read(cards).Type];}
+        internal static bool ValidPlain(int[] cards,int code,out bool bomb)
+        {
+            var play=Read(cards);bomb=play.Bomb;return play.Type!=Kind.None&&play.Code==code;
+        }
         internal static bool CanBeat(int[] cards,int[] prior)
         {
             var target=Read(prior);
@@ -97,18 +106,21 @@ namespace LaoWuCat
 
         int owner=-1,best=-1,points,opening,passes,bids,redeals,bombs;
         readonly int[] played=new int[3];
+        readonly int[] spent=new int[15];
         Play lead;
         string spring="";
         internal int Landlord {get{return owner;}}
         internal int Multiplier {get;private set;}
-        internal CardLandlord(int unit,long[] risk,int button,int seed):base(unit,risk,button,seed,true)
+        internal CardLandlord(int unit,long[] risk,int button,int seed,int wild=0,bool unlimited=false):base(unit,risk,button,seed,true,false,unlimited)
         {
-            if(N!=3||risk.Any(v=>v<24L*Unit))throw new ArgumentException("斗地主需要三位玩家，每人预留 24 倍底注。");
+            if(wild<0||wild>2||N!=3||risk.Any(v=>v<(unlimited?6L:24L)*Unit))throw new ArgumentException("斗地主需要三位玩家和足够的本局带入。");
+            variant=wild;uncapped=unlimited;
             opening=button;
             Deal();
         }
         void Deal()
         {
+            sky=variant==2?Rng.Next(13):-1;earth=-1;
             for(int i=0;i<N;i++){
                 Hands[i].Clear();Hands[i].AddRange(Draw(17));Hands[i].Sort(Compare);
                 Labels[i]="待叫分";
@@ -134,20 +146,24 @@ namespace LaoWuCat
             }
             if(forced){best=opening;points=1;}
             Turn=owner=best;Multiplier=points;Stage="出牌";
+            if(variant==1)sky=Rng.Next(13);
+            if(variant==2){earth=Rng.Next(12);if(earth>=sky)earth++;}
             Board=Draw(3);Array.Sort(Board,Compare);
             Hands[owner].AddRange(Board);Hands[owner].Sort(Compare);
             for(int i=0;i<N;i++)Labels[i]=i==owner?"先出牌":"等待";
             SetBets();
-            Say((forced?"连续三轮无人叫分，":"")+Position(owner)+"以 "+points+" 分当地主，收下三张底牌。");
+            Say((forced?"连续三轮无人叫分，":"")+Position(owner)+"以 "+points+" 分当地主，"+(variant==0?"收下三张底牌。":WildLabel(variant,sky,earth)+"。"));
             return true;
         }
         void SetBets()
         {
-            for(int i=0;i<N;i++)Bets[i]=(i==owner?2L:1L)*Unit*Multiplier;
+            long share=(long)Unit*Multiplier;
+            if(uncapped)share=CardRules.LandShare(owner,Risk,share);
+            for(int i=0;i<N;i++)Bets[i]=(i==owner?2L:1L)*share;
         }
         void Double()
         {
-            Multiplier=Math.Min(12,Multiplier*2);SetBets();
+            Multiplier=uncapped?checked(Multiplier*2):Math.Min(12,Multiplier*2);SetBets();
         }
         bool Pass(int seat)
         {
@@ -161,18 +177,29 @@ namespace LaoWuCat
             }else Say(Position(seat)+"不出。");
             return true;
         }
-        bool Submit(int seat,int[] cards)
+        bool Submit(int seat,int[] cards,int declaration)
         {
-            var group=Read(cards);
             var hand=Hands[seat];
-            if(!group.Beats(lead)||cards.Length>hand.Count||!cards.All(hand.Contains))return false;
+            if(cards.Length>hand.Count||!cards.All(hand.Contains))return false;
+            Play group;
+            string change="";
+            if(variant==0){
+                if(declaration!=0)return false;
+                group=Read(cards);
+            }else{
+                var options=Resolved(cards,sky,earth).Where(x=>x.Form.Beats(lead)).ToList();
+                var chosen=declaration==0&&options.Count==1?options[0]:options.FirstOrDefault(x=>x.Form.Code==declaration);
+                if(chosen==null)return false;
+                group=chosen.Form;change=chosen.Mapping;
+            }
+            if(!group.Beats(lead))return false;
             Trick=(int[])cards.Clone();Array.Sort(Trick,Compare);
-            foreach(int c in Trick)hand.Remove(c);
+            foreach(int c in Trick){hand.Remove(c);spent[Value(c)]++;}
             if(group.Bomb){bombs++;Double();}
             LastSeat=seat;lead=group;passes=0;played[seat]++;
-            string kind=names[(int)group.Type];
+            string kind=variant==0?names[(int)group.Type]:Describe(group);
             Labels[seat]=kind;
-            Say(Position(seat)+"打出"+kind+(group.Bomb?"，当前 "+Multiplier+" 倍":"")+"。");
+            Say(Position(seat)+"打出"+kind+(change==""?"":" · "+change)+(group.Bomb?"，当前 "+Multiplier+" 倍":"")+"。");
             if(hand.Count==0)Settle(seat);
             else Turn=(seat+1)%N;
             return true;
@@ -189,24 +216,26 @@ namespace LaoWuCat
         }
         internal override bool Apply(int seat,CardMove move)
         {
-            if(Over||seat!=Turn||move==null||move.Amount!=0)return false;
+            if(Over||seat!=Turn||move==null||move.Amount!=0||move.Declaration!=0&&move.Id!="play")return false;
             bool empty=move.Cards==null||move.Cards.Length==0;
             if(owner<0)return empty&&Bid(seat,move.Id);
             if(move.Id=="pass")return empty&&Pass(seat);
-            return move.Id=="play"&&!empty&&Submit(seat,move.Cards);
+            return move.Id=="play"&&!empty&&Submit(seat,move.Cards,move.Declaration);
         }
 
         protected override void Fill(CardView v,int seat)
         {
+            if(variant!=0||uncapped)v.Land=new LandInfo{Mode=variant,Sky=sky,Earth=earth,Open=uncapped,Lead=lead.Code,
+                Landlord=owner,Multiplier=Multiplier,Score=points,Bombs=bombs,Deal= Math.Min(3,redeals+1),Spring=spring};
             if(owner<0){
-                v.Detail=(redeals>0?"第 "+(redeals+1)+" 次发牌 · ":"")+(points==0?"尚未叫分":"最高 "+points+" 分")+" · 每份上限 12 倍";
+                v.Detail=(redeals>0?"第 "+(redeals+1)+" 次发牌 · ":"")+(points==0?"尚未叫分":"最高 "+points+" 分")+(uncapped?" · 不封倍":" · 每份上限 12 倍");
                 if(seat!=Turn)return;
                 v.Actions.Add(new CardOption("bid0","不叫"));
                 for(int n=points+1;n<=3;n++)v.Actions.Add(new CardOption("bid"+n,n+" 分"));
                 return;
             }
             v.Pot=Bets[owner];
-            v.Detail=points+" 分 · "+bombs+" 炸"+(spring==""?"":" · "+spring)+" · "+Multiplier+" 倍"+(Multiplier==12?"（封顶）":"");
+            v.Detail=points+" 分 · "+bombs+" 炸"+(spring==""?"":" · "+spring)+" · "+Multiplier+" 倍"+(!uncapped&&Multiplier==12?"（封顶）":"");
             for(int i=0;i<N;i++){
                 v.Seats[i].Role=i==owner?"地主":"农民";
                 if(Over)v.Seats[i].Cards=Hands[i].ToArray();
@@ -214,26 +243,41 @@ namespace LaoWuCat
             if(Over||seat!=Turn)return;
             v.Actions.Add(new CardOption("play","出牌"));
             if(lead.Type!=Kind.None)v.Actions.Add(new CardOption("pass","不出"));
-            v.Hint=Choose(seat,true);
+            var close=Endgame(seat,true);
+            if(close!=null){
+                v.Hint=close.Cards;if(v.Land!=null)v.Land.Hint=close.Declaration;
+            }else if(variant==0)v.Hint=Choose(seat,true);
+            else{
+                var move=WildMove(seat,true);
+                v.Hint=move.Cards;v.Land.Hint=move.Declaration;
+            }
         }
 
         internal override CardMove Bot(int seat)
         {
             if(Over||seat!=Turn)return null;
             if(owner<0){
-                int bid=Strength(Hands[seat]);
+                int bid=Strength(Hands[seat],sky);
                 return new CardMove("bid"+(bid>points?bid:0));
             }
+            var close=Endgame(seat,false);
+            if(close!=null)return close;
+            if(variant!=0)return WildMove(seat,false);
             var choice=Choose(seat,false);
             return choice.Length==0?new CardMove("pass"):new CardMove("play",0,choice);
         }
-        static int Strength(List<int> own)
+        static int Strength(List<int> own,int sky)
         {
             var counts=new int[15];
             foreach(int c in own)counts[Value(c)]++;
             int strength=counts[14]*4+counts[13]*3+counts[12]*2+counts[11];
             if(counts[13]+counts[14]==2)strength+=3;
             for(int i=0;i<=12;i++)strength+=counts[i]==4?5:counts[i]==3?1:0;
+            if(sky>=0){
+                // The second wildcard and the bottom cards are not public yet.
+                strength+=counts[sky]*(sky==12?1:sky==11?2:3);
+                if(counts[sky]>=2)strength+=2;
+            }
             return strength>=15?3:strength>=11?2:strength>=8?1:0;
         }
         int[] Choose(int seat,bool hint)
@@ -353,7 +397,7 @@ namespace LaoWuCat
                     penalty+=held[i]==4?280:held[i]==3?25:12;
                 }
                 if(held[13]+held[14]==2&&take[13]+take[14]==1)penalty+=140;
-                int turns=RemainingTurns();
+                int turns=RemainingTurns(left);
                 if(!hint&&play.Bomb&&turns>1&&danger>3&&hand.Count>8&&!leading)return;
                 // Prefer short finishes and preserve high cards. When an
                 // opponent is almost out, block singles and pairs aggressively.
@@ -373,7 +417,7 @@ namespace LaoWuCat
             // Cheap estimate of future leads. Spend intact bombs first, then
             // maximal triple, double and single runs. Spare sets of three
             // absorb one loose single or pair each.
-            int RemainingTurns()
+            internal static int RemainingTurns(int[] left)
             {
                 int moves=0;
                 if(left[13]+left[14]==2){left[13]=left[14]=0;moves++;}

@@ -108,6 +108,11 @@ namespace LaoWuCat
                 if(args.Contains("card-house"))CardHouseTests();
                 if(args.Contains("card-economy"))CardEconomyTests();
                 if(args.Contains("card-landlord"))CardLandlordTests();
+                if(args.Contains("table-ai"))TableStrategy();
+                if(args.Contains("laizi"))WildTests();
+                if(args.Contains("laizi-net"))WildRooms();
+                if(args.Contains("laizi-ui"))WildWindows();
+                if(args.Contains("laizi-invite"))WildInvites();
                 if(args.Contains("card-texas"))CardTexasTests();
                 if(args.Contains("card-net"))CardNetworkTests();
                 if(args.Contains("card-rooms"))CardRoomTests();

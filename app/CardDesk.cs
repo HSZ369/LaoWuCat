@@ -19,6 +19,9 @@ namespace LaoWuCat
         Canvas cardFrame,cardPage,cardStage;
         CardRoom table;
         int cardChoice=-1,cardUnit=10,cardSize=3;
+        int landMode;
+        bool landOpen;
+        int SelectedGame{get{return cardChoice==0?CardRules.LandCode(landMode,landOpen):cardChoice;}}
         string cardSheet="",cardPeers="";
         bool cardSmall,cardDrawing,cardBackHome,wasPlayingCards;
         readonly DispatcherTimer cardPulse=new DispatcherTimer(DispatcherPriority.Background);
@@ -128,11 +131,11 @@ namespace LaoWuCat
                 return;
             }
             if(cardLastFunds!=s.CardCoins){
-                bool enough=cardLastFunds>=CardRules.Need(cardChoice,cardUnit,cardSize);
+                bool enough=cardLastFunds>=CardRules.Need(SelectedGame,cardUnit,cardSize);
                 cardLastFunds=s.CardCoins;
                 if(cardFunds!=null)SetCount(cardFunds,s.CardCoins,137,27);
                 if(cardLine!=null)cardLine.Text=Short(VisibleCoins)+" 币";
-                if(cardSheet=="wallet"||!CardsPlaying&&cardChoice>=0&&enough!=(s.CardCoins>=CardRules.Need(cardChoice,cardUnit,cardSize)))CardBuild();
+                if(cardSheet=="wallet"||!CardsPlaying&&cardChoice>=0&&enough!=(s.CardCoins>=CardRules.Need(SelectedGame,cardUnit,cardSize)))CardBuild();
                 else {
                     RefreshCardLimit();
                     if(CardSeated&&!table.TilesGame&&table.View!=null&&table.View.Over&&cardUnit>0&&cardHelp!=null)cardHelp.Text=CardReceipt();
@@ -183,6 +186,7 @@ namespace LaoWuCat
         void ChooseCards(int kind)
         {
             if(ArcadeOpen||CardSeated||kind<0||kind>=CardRules.Names.Length)return;
+            landMode=0;landOpen=false;
             cardChoice=kind;cardSize=kind==0?3:kind==1?2:4;
             cardUnit=CardRules.Recommend(kind,cardSize,s.CardCoins);
             cardSelected.Clear();CardShow("");
@@ -191,7 +195,8 @@ namespace LaoWuCat
         {
             if(GamesBlocked||ArenaLive||Updating||choosingUpdate||host.Closed||CardSeated||ArcadeOpen||hosting&&HasInvitation)return false;
             HoldChat();PostponeDuringPlay();
-            table=new CardRoom(s,host.Save,hosting,cardChoice,cardUnit,cardSize){BlockNewRounds=()=>GamesBlocked,AllowsSix=id=>presence!=null&&presence.CanSixCards(id),
+            table=new CardRoom(s,host.Save,hosting,SelectedGame,cardUnit,cardSize){BlockNewRounds=()=>GamesBlocked,AllowsSix=id=>presence!=null&&presence.CanSixCards(id),
+                AllowsWild=id=>presence!=null&&presence.CanWild(id),
                 AllowsMahjong=id=>presence!=null&&presence.CanMahjong(id),
                 AllowsTableChat=id=>presence!=null&&presence.CanTableChat(id)};
             table.Changed+=CardChanged;
@@ -200,20 +205,23 @@ namespace LaoWuCat
         }
         void CardStart(bool solo)
         {
+            if(solo&&CardRules.Uncapped(SelectedGame)&&cardUnit!=0){LandStakeAsk(0);return;}
             if(!OpenTable(true)){CardToast("请先处理当前邀请或房间");return;}
             if(solo&&table.Begin())return;
             CardBuild();
         }
         void MeetCards(LanLink link,bool hosting,LanPlayer peer,int kind,int unit)
         {
-            if(GamesBlocked||host.Closed||presence==null||!CardRules.Valid(kind,unit)||CardRules.IsMahjong(kind)&&!presence.CanMahjong(peer.Id)){link.Dispose();return;}
+            if(GamesBlocked||host.Closed||presence==null||!CardRules.Valid(kind,unit)||CardRules.IsMahjong(kind)&&!presence.CanMahjong(peer.Id)||
+                CardRules.Advanced(kind)&&!presence.CanWild(peer.Id)){link.Dispose();return;}
             if(hosting){
-                if(!CardSeated||table.Kind!=kind||table.Unit!=unit||!table.CanInvite||table.Has(peer.Id)||table.Size>4&&!presence.CanSixCards(peer.Id)){
+                if(!CardSeated||table.GameCode!=kind||table.Unit!=unit||!table.CanInvite||table.Has(peer.Id)||table.Size>4&&!presence.CanSixCards(peer.Id)){
                     link.Dispose();return;
                 }
             }else{
                 if(BusyHere){link.Dispose();return;}
-                cardChoice=kind;cardSize=CardRules.Max(kind);cardUnit=unit;
+                cardChoice=CardRules.Family(kind);landMode=CardRules.Wild(kind);landOpen=CardRules.Uncapped(kind);
+                cardSize=CardRules.Max(kind);cardUnit=unit;
                 if(!OpenTable(false)){link.Dispose();return;}
             }
             invitedBy=null;popups.HideInvite();cardSheet="";
@@ -236,10 +244,13 @@ namespace LaoWuCat
             }
             if(table.View!=null&&(cardSheet=="invite"||table.View.Over&&cardSheet=="raise"))cardSheet="";
             if(table.Playing&&table.View.Turn!=table.Me&&cardSheet=="raise")cardSheet="";
+            if(cardSheet=="land-play"&&(!table.Playing||table.View.Turn!=table.Me||!object.ReferenceEquals(landPickView,table.View)))cardSheet="";
+            if(cardSheet=="land-stake"&&(table.Playing||table.Ready&&!table.Hosting))cardSheet="";
             if(table.Kind==2&&table.View!=null&&table.View.Over&&wasPlayingCards&&cardSheet!="leave")cardSheet="";
             wasPlayingCards=table.Playing;
             if(cardSheet=="peer"&&(table.View==null||table.View.Over||table.View.Turn==table.Me||cardPeer<0||cardPeer>=table.Size))cardSheet="";
             if(table.View==null||table.View.Over)cardSelected.Clear();
+            else if(table.Kind==0)cardSelected.IntersectWith(table.View.Seats[table.Me].Cards);
             CardBuild();
         }
         void CardToast(string text)
@@ -274,7 +285,9 @@ namespace LaoWuCat
                     L(win,"猫咪棋牌",52,13,16,Ink,true);
                 }else{
                     IconButton(win,10,9,32,"back","返回",delegate{cardBackHome=true;CardBack();},null,Ink,19);
-                    L(win,ArcadeOpen?(cardSheet=="rules"?"玩法说明":ArcadeName):cardChoice==MahjongPicker?"麻将":CardRules.Names[cardChoice],46,13,16,Ink,true,100);
+                    string title=ArcadeOpen?(cardSheet=="rules"?"玩法说明":ArcadeName):cardChoice==MahjongPicker?"麻将":
+                        CardSeated&&CardRules.Advanced(table.GameCode)?CardRules.GameName(table.GameCode):CardRules.Names[cardChoice];
+                    L(win,title,46,13,title.Length>=7?13.2:16,Ink,true,100);
                     if(ArcadeOpen)SoundSwitch(win,111,10);
                     var bank=C(130,29);CardCoin(bank,3,5,19);
                     cardLine=L(bank,ArcadeBusy?"揭晓中…":Short(VisibleCoins)+" 币",27,5,12,"#925120",true,98);

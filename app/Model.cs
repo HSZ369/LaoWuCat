@@ -140,13 +140,15 @@ namespace LaoWuCat
         public int CardRounds,CardWins;
         public string LastCardRound="";
         [ScriptIgnore] public long CardCoins {get{return Math.Max(0,CardKeyIncome+CardNet+CardGiftValue);}}
-        internal bool RecordCards(string id,long change,long risk,int fee=0,int texasSeats=0)
+        internal bool RecordCards(string id,long change,long risk,int fee=0,int texasSeats=0,int openUnit=0)
         {
+            bool open=openUnit!=0;
+            if(open&&(!CardRules.Fits(8,openUnit,3,risk)||fee!=CardRules.Fee(openUnit)||texasSeats!=0||change>risk))return false;
             Guid g;
-            if(!Guid.TryParseExact(id,"N",out g)||id==LastCardRound||risk<1||risk>CardRules.MaxStake||
+            if(!Guid.TryParseExact(id,"N",out g)||id==LastCardRound||risk<1||!open&&risk>CardRules.MaxStake||
                fee<0||fee>CardRules.TopUnit/2||change< -risk||
                texasSeats!=0&&(texasSeats<CardRules.Min(2)||texasSeats>CardRules.Max(2))||
-               change>(texasSeats==0?3L*CardRules.MaxStake:(texasSeats-1)*risk)||
+               !open&&change>(texasSeats==0?3L*CardRules.MaxStake:(texasSeats-1)*risk)||
                CardCoins<risk+fee||CardNet+change-fee>MaxTotal)return false;
             LastCardRound=id;CardNet+=change-fee;
             CardFees=Math.Min(10*MaxTotal,CardFees+fee);

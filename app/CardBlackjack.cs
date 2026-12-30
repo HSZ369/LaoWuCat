@@ -110,15 +110,10 @@ namespace LaoWuCat
         internal override CardMove Bot(int i)
         {
             if(Over||Turn!=i)return null;
-            if(Stage=="下注")return new CardMove(Risk[i]>=Unit*2&&Rng.Next(3)==0?"bet2":"bet1");
-            var h=Active(i);int p=Points(h),up=Value(dealer[0]);if(up==1)up=11;
-            int pair=Value(h[0]);
-            if(CanSplit(i)&&(pair==1||pair==8||((pair==2||pair==3||pair==7)&&up<=7)||
-                (pair==6&&up<=6)||(pair==9&&up<=9&&up!=7)))return new CardMove("split");
-            bool soft=Soft(h);
-            if(CanDouble(i)&&(soft?(p>=15&&p<=18&&up>=4&&up<=6):(p==11&&up<11||p==10&&up<10||p==9&&up>=3&&up<=6)))return new CardMove("double");
-            bool hit=soft?p<18||p==18&&up>8:p<=11||p==12&&up<4||p<17&&up>=7;
-            return new CardMove(hit?"hit":"stand");
+            // Keep room for two doubles after a split, even on a short stack.
+            if(Stage=="下注")return new CardMove(Risk[i]>=Unit*8&&Rng.Next(3)==0?"bet2":"bet1");
+            return BlackjackPolicy.Choose(Active(i),extra?Hands[i]:second[i],Board[0],
+                CanDouble(i),CanSplit(i),(Risk[i]-Bets[i])/CurrentBet(i));
         }
         protected override void Fill(CardView v,int seat)
         {

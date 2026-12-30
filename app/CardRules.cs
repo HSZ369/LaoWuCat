@@ -7,6 +7,33 @@ namespace LaoWuCat
     internal static class CardRules
     {
         internal static readonly string[] Names={"斗地主","21 点","德州扑克","斗牛","长沙麻将","红中麻将"};
+        // The six original ids are unchanged. New ids are part of the existing
+        // invitation terms, so accepting another mode requires a new invitation.
+        internal static int LandCode(int wild,bool uncapped)
+        {
+            if(wild<0||wild>2)throw new ArgumentOutOfRangeException("wild");
+            return uncapped?8+wild:wild==0?0:5+wild;
+        }
+        internal static bool Advanced(int code){return code>=6&&code<=10;}
+        internal static int Family(int code){return Advanced(code)?0:code;}
+        internal static int Wild(int code){return code>=8&&code<=10?code-8:code==6?1:code==7?2:0;}
+        internal static bool Uncapped(int code){return code>=8&&code<=10;}
+        internal static string LandName(int code){return Wild(code)==1?"单癞子":Wild(code)==2?"天地癞子":"经典";}
+        internal static string GameName(int code)
+        {
+            return Advanced(code)?LandName(code)+(Uncapped(code)?"不封倍":"斗地主"):Names[code];
+        }
+        // There are only thirteen four-card bombs, a rocket and a spring
+        // possible in one deck. This is a numeric allocation bound, not a cap
+        // on play. Never use 32-bit multiplication for these chip amounts.
+        internal const int DeckMultiplier=3*(1<<15);
+        internal static long LandExposure(int unit){return 2L*DeckMultiplier*Base(unit);}
+        internal static long Exposure(int code,int unit,int size)
+        {return Uncapped(code)?LandExposure(unit):Limit(Family(code),unit,size);}
+        internal static long LandShare(int owner,long[] funds,long nominal)
+        {
+            return Math.Min(nominal,Math.Min(funds[owner]/2,Math.Min(funds[(owner+1)%3],funds[(owner+2)%3])));
+        }
         internal static bool IsMahjong(int kind){return kind==4||kind==5;}
         internal const int MaxRecommendedUnit=5000,TopUnit=100000,MaxStake=40*TopUnit;
         internal static readonly int[] Units={0,10,50,100,500,1000,2000,MaxRecommendedUnit,10000,20000,50000,TopUnit};
@@ -18,9 +45,9 @@ namespace LaoWuCat
                 (best==0||coins>=3L*(Limit(kind,u,size)+Fee(u))))best=u;
             return best;
         }
-        internal static bool Valid(int kind,int unit){return kind>=0&&kind<Names.Length&&Units.Contains(unit);}
-        internal static int Max(int kind){return kind==0?3:kind==2?6:4;}
-        internal static int Min(int kind){return IsMahjong(kind)?4:kind==0?3:2;}
+        internal static bool Valid(int kind,int unit){return (kind>=0&&kind<Names.Length||Advanced(kind))&&Units.Contains(unit);}
+        internal static int Max(int kind){return Family(kind)==0?3:kind==2?6:4;}
+        internal static int Min(int kind){return IsMahjong(kind)?4:Family(kind)==0?3:2;}
         internal static int OpeningSeat(int size)
         {
             if(size<2||size>Max(2))throw new ArgumentOutOfRangeException("size");
@@ -35,12 +62,12 @@ namespace LaoWuCat
         internal static int Base(int unit){return unit==0?2:unit;}
         internal static string Stakes(int unit){return unit==0?"友谊局":"底注 "+unit+" 币";}
         internal static int Limit(int kind,int unit,int size)
-        {return (kind==0?24:kind==3?12*(size-1):40)*Base(unit);}
+        {return (Family(kind)==0?24:kind==3?12*(size-1):40)*Base(unit);}
         internal static int Need(int kind,int unit,int size)
-        {return unit==0?0:Fee(unit)+(kind==1?unit:kind==2?unit*4:Limit(kind,unit,size));}
+        {return unit==0?0:Fee(unit)+(Uncapped(kind)?6*unit:kind==1?unit:kind==2?unit*4:Limit(kind,unit,size));}
         internal static long Bring(int kind,int unit,int size,long coins)
         {
-            int limit=Limit(kind,unit,size);
+            long limit=Exposure(kind,unit,size);
             return unit==0?limit:coins<Need(kind,unit,size)?0:Math.Min(coins-Fee(unit),limit);
         }
         // Check room for the best possible result before a deal. In hold'em
@@ -48,18 +75,22 @@ namespace LaoWuCat
         // already include every counterparty or hand.
         internal static long Budget(int kind,int unit,int size,long coins,long capacity)
         {
+            if(Uncapped(kind)&&unit!=0){
+                long allowed=Math.Min(Bring(kind,unit,size,coins),capacity+Fee(unit));
+                return allowed>=6L*unit?allowed:0L;
+            }
             long upside=(kind==2?size-1:1)*(long)Limit(kind,unit,size)-Fee(unit);
             return unit!=0&&capacity<upside?0:Bring(kind,unit,size,coins);
         }
         internal static bool Fits(int kind,int unit,int size,long amount)
-        {return amount>0&&amount<=MaxStake&&Valid(kind,unit)&&size>=Min(kind)&&size<=Max(kind)&&
+        {return amount>0&&Valid(kind,unit)&&size>=Min(kind)&&size<=Max(kind)&&amount<=Exposure(kind,unit,size)&&
                 Bring(kind,unit,size,amount+Fee(unit))==amount;}
         internal static CardGame Create(int kind,int unit,long[] risk,int button,int seed=Int32.MinValue)
         {
             if(!Valid(kind,unit)||risk==null||risk.Length<Min(kind)||risk.Length>Max(kind)||
                 risk.Any(x=>!Fits(kind,unit,risk.Length,x)))throw new ArgumentException("余额不足或座位数有误");
             int u=Base(unit);
-            if(kind==0)return new CardLandlord(u,risk,button,seed);
+            if(Family(kind)==0)return new CardLandlord(u,risk,button,seed,Wild(kind),Uncapped(kind));
             if(kind==1)return new CardBlackjack(u,risk,button,seed);
             if(kind==2)return new CardTexas(u,risk,button,seed);
             if(IsMahjong(kind))return new CardMahjong(u,risk,button,seed,kind==5);

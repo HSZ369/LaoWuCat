@@ -585,7 +585,7 @@ namespace LaoWuCat
             var seen=Visible(seat);
             if(Turn==seat&&phase=="turn"&&choices.Any(o=>o.Id=="discard")){
                 var hand=Hands[seat].ToArray();var melds=Melds(seat);
-                int tile=locked[seat]||seaDraw?draw:MahjongSolver.Discard(red,hand,melds,seen);
+                int tile=locked[seat]||seaDraw?draw:MahjongSolver.Discard(red,hand,melds,seen,DiscardRisk(seat,seen));
                 if(tile<0||!hand.Contains(tile))tile=hand[hand.Length-1];
                 help.Advice=tile;
                 var ready=MahjongSolver.Advice(red,hand,melds,tile,seen);
@@ -608,6 +608,63 @@ namespace LaoWuCat
                 help.Tip+=(help.Tip.Length>0?" · ":"")+"听 "+help.Waits.Length+" 种，余 "+help.Outs.Sum()+" 张";
             advice[seat]=help;return help;
         }
+        // Red dragon play is self-draw only. In Changsha, public locks and
+        // exposed melds can make a fresh discard riskier late in the hand.
+        int[] DiscardRisk(int seat,int[] seen)
+        {
+            if(red)return null;
+            int[] risk=new int[27];
+            for(int i=0;i<N;i++)if(i!=seat){
+                var open=sets[i].Where(x=>!x.Concealed).ToArray();
+                int danger=locked[i]?7:open.Length>=3?3:Left<=14?1:0;
+                if(danger==0)continue;
+                int suit=open.Length>=2&&open.All(x=>x.Tile/9==open[0].Tile/9)?open[0].Tile/9:-1;
+                for(int t=0;t<27;t++){
+                    int fresh=4-Math.Min(3,seen[t]);
+                    int shape=Math.Min(3,Math.Min(t%9,8-t%9));
+                    int threat=fresh*(20+shape*6+(suit==t/9?28:0));
+                    if(rivers[i].Contains(t))threat/=2;
+                    risk[t]+=danger*threat;
+                }
+            }
+            return risk;
+        }
+        string ChooseKong(int seat,Option[] options)
+        {
+            var hand=Hands[seat].ToArray();var groups=Melds(seat);
+            int best=MahjongSolver.Position(red,hand,groups,Visible(seat));
+            string choice=null;
+            foreach(var o in options){
+                int t=o.Tile;
+                var seen=Visible(seat);var rest=new List<int>(hand);
+                if(phase=="double"){rest.Add(t);seen[t]=Math.Max(0,seen[t]-1);}
+                bool add=o.Kind.StartsWith("jia",StringComparison.Ordinal);
+                bool locks=!red&&o.Id.StartsWith("kong",StringComparison.Ordinal);
+                var setsAfter=groups.ToList();
+                var four=Enumerable.Repeat(t,4).ToArray();
+                if(add){
+                    int index=sets[seat].FindIndex(m=>m.Kind=="peng"&&m.Tile==t);
+                    if(index<0||!rest.Remove(t))continue;
+                    setsAfter[index]=four;
+                }else{
+                    if(rest.RemoveAll(v=>v==t)!=4)continue;
+                    four[0]=~t;setsAfter.Add(four);
+                }
+                int value=MahjongSolver.Position(red,rest.ToArray(),setsAfter.ToArray(),seen);
+                // Never lock into a dead wait. A live two-tile draw, a red
+                // kong payout and an ordinary replacement have different value.
+                if(locks&&value<1000000)continue;
+                if(red){
+                    // A concealed kong earns six base units immediately,
+                    // an added kong earns three but can be robbed.
+                    if(best>=1000000&&value<1000000&&best<(add?1004200:1010500))value=best;
+                    value+=value>=1000000?(add?4500:11000):(add?19000:38000);
+                }else value+=locks?1800:260;
+                if(add&&locked.Where((z,i)=>i!=seat&&z).Any())value-=850;
+                if(value>best){choice=o.Id;best=value;}
+            }
+            return choice;
+        }
         internal override CardMove Bot(int seat)
         {
             if(Over||seat!=Turn)return null;
@@ -616,14 +673,23 @@ namespace LaoWuCat
             if(phase=="sea")return new CardMove(Listening(seat).Length>0?"take":"pass");
             if(phase=="claim"){
                 var options=choices.Where(x=>x.Tiles!=null).ToArray();
-                var cheap=options.FirstOrDefault(x=>x.Kind=="ming");
-                if(cheap!=null&&!red)return new CardMove(cheap.Id);
                 int best=MahjongSolver.Claim(red,Hands[seat].ToArray(),Melds(seat),focus[0],options.Select(o=>Clone(o.Tiles)).ToArray(),Visible(seat,true));
+                if(!red&&best>=0&&options[best].Kind=="ming"){
+                    int tile=focus[0];var rest=Hands[seat].ToList();
+                    for(int j=0;j<3;j++)rest.Remove(tile);
+                    var groups=Melds(seat).Concat(new[]{options[best].Tiles}).ToArray();
+                    if(MahjongSolver.Position(false,rest.ToArray(),groups,Visible(seat,true))<1000000){
+                        best=Array.FindIndex(options,x=>x.Kind=="bu");
+                    }
+                }
                 return new CardMove(best>=0&&best<options.Length?options[best].Id:"pass");
             }
-            var kong=choices.FirstOrDefault(x=>x.Id.StartsWith("kong",StringComparison.Ordinal))??
-                choices.FirstOrDefault(x=>x.Id.StartsWith("bu",StringComparison.Ordinal));
-            if(kong!=null)return new CardMove(kong.Id);
+            var optionsKong=choices.Where(x=>x.Id.StartsWith("kong",StringComparison.Ordinal)||
+                x.Id.StartsWith("bu",StringComparison.Ordinal)).ToArray();
+            if(optionsKong.Length>0){
+                string kong=ChooseKong(seat,optionsKong);
+                if(kong!=null)return new CardMove(kong);
+            }
             return phase=="turn"?new CardMove("discard",Suggest(seat).Advice):new CardMove("pass");
         }
         protected override void Fill(CardView v,int seat)

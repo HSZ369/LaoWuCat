@@ -92,8 +92,22 @@ namespace LaoWuCat
         internal override CardMove Bot(int i)
         {
             if(Over||Turn!=i)return null;
-            return Stage=="抢庄"?new CardMove(Rng.Next(2)==0?"grab":"wait"):Stage=="下注"?
-                new CardMove("bet"+Rng.Next(1,4)):new CardMove("show",0,Find(Hands[i].ToArray()));
+            if(Stage=="亮牌")return new CardMove("show",0,Find(Hands[i].ToArray()));
+            // Cards have not been dealt yet. Price the worst case (4x),
+            // rotate the risk preference and avoid piling onto a large bank.
+            int style=(i+N-Button)%N;
+            if(Stage=="抢庄"){
+                int rivals=wants.Count(x=>x);
+                bool backed=Risk[i]>=12L*Unit*(N-1);
+                bool grab=backed&&rivals<2&&(style==0||style==2&&rivals==0||
+                    done==N-1&&rivals==0||rivals==1&&Rng.Next(4)==0);
+                return new CardMove(grab?"grab":"wait");
+            }
+            long total=Bets[banker]/Unit;
+            long budget=Risk[i]/(style==1?2:style==2?3:4);
+            int count=(int)Math.Max(1L,Math.Min(3L,budget/(4L*Unit)));
+            if(done>0&&total>=2L*done)count=Math.Max(1,count-1);
+            return new CardMove("bet"+count);
         }
         protected override void Fill(CardView v,int seat)
         {

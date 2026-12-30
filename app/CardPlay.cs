@@ -77,7 +77,7 @@ namespace LaoWuCat
             if(seat.Count==0)return over?"已出完":"等待发牌";
             return over?"未摊牌":"未亮牌";
         }
-        static void ReadableCards(Canvas c,int[] ids,double center,double y,double width,double max,int columns,double gap)
+        static void ReadableCards(Canvas c,int[] ids,double center,double y,double width,double max,int columns,double gap,LandInfo land=null,CardLandlord.Declared form=null)
         {
             if(ids.Length==0)return;
             int rows=(ids.Length+columns-1)/columns;
@@ -86,7 +86,7 @@ namespace LaoWuCat
             for(int row=0;row<rows;row++){
                 int count=Math.Min(per,ids.Length-row*per);
                 double x=center-(count*(w+gap)-gap)*.5;
-                for(int j=0;j<count;j++)PlayingCard(c,ids[row*per+j],x+j*(w+gap),y+row*(w*1.375+3),w);
+                for(int j=0;j<count;j++)PlayingCard(c,ids[row*per+j],x+j*(w+gap),y+row*(w*1.375+3),w,false,0,land,form);
             }
         }
         void CardOpponent(Canvas c,int i,double x,double w)
@@ -149,7 +149,7 @@ namespace LaoWuCat
                 int columns=a.Cards.Length<=5?5:(a.Cards.Length+1)/2;
                 double max=a.Cards.Length<=5?62:46;
                 double y=a.Cards.Length<=5?197:176;
-                ReadableCards(c,a.Cards,184,y,314,max,columns,2);
+                ReadableCards(c,a.Cards,184,y,314,max,columns,2,v.Land);
             }else if(a.Count>0&&!a.Folded){
                 int n=Math.Min(5,a.Count);
                 CardStrip(c,Enumerable.Repeat(-1,n).ToArray(),184,186,284,62);
@@ -161,13 +161,15 @@ namespace LaoWuCat
         void CardCenter(Canvas c)
         {
             var t=table;var v=t.View;int k=t.Kind;
+            var declared=CardLandlord.LeadOf(v);
             var other=Enumerable.Range(1,t.Size-1).Select(i=>(i+t.Me)%t.Size).ToArray();
             if(k==0){
                 CardOpponent(c,other[0],0,143);CardOpponent(c,other[1],257,143);
                 Box(c,149,36,102,94,"#FFF4DD",14,"#F0DEC0");
                 L(c,"地主底牌",149,44,12,"#81481C",true,102,true);
-                ReadableCards(c,v.Board.Length==0?new[]{-1,-1,-1}:v.Board,200,68,94,29,3,2);
-                L(c,v.Board.Length==0?"待揭晓":"已公开",149,109,10.6,"#81481C",true,102,true);
+                ReadableCards(c,v.Board.Length==0?new[]{-1,-1,-1}:v.Board,200,65,94,29,3,2,v.Land);
+                string marks=v.Land!=null&&v.Land.Mode>0?CardLandlord.WildLabel(v.Land.Mode,v.Land.Sky,v.Land.Earth):v.Board.Length==0?"待揭晓":"已公开";
+                L(c,marks,149,108,11.4,"#81481C",true,102,true);
             }else{
                 double step=406.0/other.Length;
                 for(int i=0;i<other.Length;i++)CardOpponent(c,other[i],i*step,step-6);
@@ -178,8 +180,10 @@ namespace LaoWuCat
             if(k==0){
                 if(v.Trick.Length>0){
                     title=owner==t.Me?"我出的牌":(owner+1)+" 号出牌";
-                    subtitle=CardLandlord.Combination(v.Trick);
-                    board=v.Trick;
+                    subtitle=declared==null?CardLandlord.Combination(v.Trick):CardLandlord.Describe(declared.Form);
+                    board=declared==null?v.Trick:v.Trick.OrderByDescending(x=>declared.Faces[x]).ToArray();
+                    if(declared!=null&&declared.Mapping!=""&&v.Turn==(owner+1)%3)
+                        caption=declared.Mapping+" · "+(declared.Form.Bomb?"炸弹 · "+v.Land.Multiplier+" 倍":"下方为原牌，上方为变牌");
                 }else{
                     title=v.Board.Length==0?"叫分区":"本轮首出";
                     subtitle=v.Board.Length==0?"最高 3 分":"自由出牌";
@@ -211,7 +215,7 @@ namespace LaoWuCat
             }
             if(v.Over&&k!=2)CardRuling(t,ref board,ref title,ref subtitle,ref caption);
             L(c,title,2,157,14,White,true,96,true);
-            L(c,subtitle,2,181,12,Gold,true,96,true);
+            L(c,subtitle,1,181,subtitle.Length>7?10.4:12,Gold,true,97,true);
             Box(c,98,152,1,46,"#55DDECE3",0);
             int before=c.Children.Count;
             if(k==2){
@@ -228,7 +232,7 @@ namespace LaoWuCat
                 int rows=board.Length>10?2:1;
                 int per=(board.Length+rows-1)/rows;
                 double w=Math.Min(rows==2?22:46,(282-(per-1)*2.0)/per);
-                ReadableCards(c,board,248,174-(rows*w*1.375+(rows-1)*3)/2,282,w,10,2);
+                ReadableCards(c,board,248,174-(rows*w*1.375+(rows-1)*3)/2,282,w,10,2,v.Land,declared);
             }
             var hint=L(c,caption,8,209,11.8,White,true,384,true);
             string key=k+"/"+v.Stage+"/"+owner+"/"+String.Join(",",v.Board)+"/"+String.Join(",",v.Trick);
@@ -251,10 +255,13 @@ namespace LaoWuCat
             if(accent)Box(c,center-width/2-3,y-4,width+6,w*1.375+9,"#CCF3DE",10,"#55B18D");
             for(int j=0;j<ids.Length;j++){
                 int id=ids[j];double x=left+j*gap;
-                if(!interactive){PlayingCard(c,id,x,y,w);continue;}
+                var land=table.View.Land;
+                if(!interactive){PlayingCard(c,id,x,y,w,false,0,land);continue;}
                 var tile=A(c,C(w,w*1.375+lift),x,y-lift);tile.Background=Brushes.Transparent;tile.Cursor=Cursors.Hand;
                 tile.ToolTip=CardName(id);ToolTipService.SetInitialShowDelay(tile,750);AutomationProperties.SetName(tile,CardName(id));
-                var normal=PlayingCard(tile,id,0,lift,w);var active=PlayingCard(tile,id,0,0,w,true);
+                string tag=CardLandlord.Badge(id,land);
+                if(tag!="")tile.ToolTip=CardName(id)+" · "+(tag=="癞"?"癞子":tag+"癞子");
+                var normal=PlayingCard(tile,id,0,lift,w,false,0,land);var active=PlayingCard(tile,id,0,0,w,true,0,land);
                 Action update=delegate{
                     bool on=cardSelected.Contains(id);
                     normal.Visibility=on?Visibility.Hidden:Visibility.Visible;
@@ -282,7 +289,9 @@ namespace LaoWuCat
             var t=table;var v=t.View;int[] ids=cardSelected.ToArray();int n=ids.Length;
             bool mine=t.Me==v.Turn;
             string note=v.Detail;
-            if(t.Kind==0&&v.Board.Length==0){
+            if(v.Land!=null){
+                note=LandSelection(v,ids,mine);
+            }else if(t.Kind==0&&v.Board.Length==0){
                 note="叫分越高，底注倍数越高，最高 3 分";
             }else if(t.Kind==0&&v.Board.Length>0){
                 string label=CardLandlord.Combination(ids);
@@ -371,7 +380,7 @@ namespace LaoWuCat
                 if(t.Hosting){
                     B(c,0,397,126,41,"回到房间",t.Lobby,Soft,Ink);
                     B(c,135,397,265,41,t.CanStart?"再来一局":t.Stake==0?"余额不足":"等好友准备",
-                        ()=>{if(!t.Begin())CardToast("好友仍在准备");},Ink,White,13,13).IsEnabled=t.CanStart;
+                        ()=>BeginConfirmed(t),Ink,White,13,13).IsEnabled=t.CanStart;
                 }else{
                     B(c,0,397,126,41,"离开牌桌",CardBack,Soft,Ink);
                     CardReadyButton(c,135,397,265,41,true);
@@ -420,6 +429,7 @@ namespace LaoWuCat
             }
             if(a.Id=="raise"){CardShow("raise");return;}
             var picked=cardSelected.ToArray();
+            if(a.Id=="play"&&v.Land!=null){LandChoose(v,picked);return;}
             if(a.Id=="play"&&(picked.Length==0||!CardLandlord.CanBeat(picked,v.Trick))){
                 CardToast(picked.Length==0?"请先选牌，或点提示":CardLandlord.Combination(picked)==""?"无法组成有效牌型":"需要压过上一手牌");return;
             }
@@ -494,6 +504,12 @@ namespace LaoWuCat
                 L(list,v.Over?"以下为扣费后输赢，已扣每人 "+F(t.Fee)+" 币入场费。":"本局每人预留入场费 "+F(t.Fee)+" 币，结算时扣除。",1,1,12,Sub,true,324);
                 y=27;
             }
+            if(v.Land!=null){
+                L(list,CardRules.GameName(t.GameCode)+" · "+CardLandlord.WildLabel(v.Land.Mode,v.Land.Sky,v.Land.Earth),2,y,13,Green,true,323);y+=24;
+                if(v.Board.Length!=0){
+                    L(list,"实际每份 "+F(v.Pot/2)+StakeSuffix(t.Unit)+"  ·  "+v.Land.Multiplier+" 倍"+((long)CardRules.Base(t.Unit)*v.Land.Multiplier>v.Pot/2?" · 按带入结算":""),2,y,12,Ink,true,326);y+=25;
+                }
+            }
             for(int j=0;j<t.Size;j++){
                 var person=t.People[j];var seat=v.Seats[j];
                 int[] faces=j==t.Me?seat.Cards.Concat(v.Extra).ToArray():seat.Cards;
@@ -502,7 +518,7 @@ namespace LaoWuCat
                 L(list,(j+1)+" 号 "+SeatMark(v,t.Me,j,t.Kind)+" · "+SeatName(person),12,y+6,12.5,Ink,true,180);
                 L(list,v.Over?CardResult(seat,t.Unit):"下注 "+F(seat.Bet),196,y+6,13,seat.Delta<t.Fee?Alert:Green,true,116).TextAlignment=TextAlignment.Right;
                 L(list,seat.Role+"  "+seat.Label+(faces.Length==0?"   "+HiddenHand(seat,v.Over)+(seat.Count>0?" · "+seat.Count+" 张":""):""),12,y+30,12,Sub,false,296);
-                if(faces.Length>0)ReadableCards(list,faces,162,y+54,302,faces.Length>10?29:38,10,1);
+                if(faces.Length>0)ReadableCards(list,faces,162,y+54,302,faces.Length>10?29:38,10,1,v.Land);
                 y+=h+6;
             }
             L(list,"最近行动",2,y+9,14,Green,true);y+=42;

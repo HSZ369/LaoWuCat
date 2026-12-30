@@ -30,7 +30,7 @@ namespace LaoWuCat
                 string title=k<4?CardRules.Names[k]:k==4?"老虎机":"赛马";
                 var t=C(195,61);
                 L(t,title,13,7,16,ink[k],true);
-                L(t,k<4?CardAbout[k]:k==4?"多线 · 免费转":"六马 · 看台实况",13,34,11.5,ink[k],true);
+                L(t,k==0?"经典 · 单癞 · 天地":k<4?CardAbout[k]:k==4?"多线 · 免费转":"六马 · 看台实况",13,34,11.5,ink[k],true);
                 if(k<4)CardFan(t,k,118,5,.58);
                 else{
                     var icon=A(t,C(80,68),117,3);icon.IsHitTestVisible=false;
@@ -52,27 +52,29 @@ namespace LaoWuCat
             L(c,CardRules.Names[k],17,10,21,White,true);
             L(c,CardTag[k]+"   /   "+CardAbout[k],18,38,12,Sea,true);
             B(c,16,56,78,24,"玩法说明",()=>CardShow("rules"),"#27FFFFFF",White,8,11);
-            L(c,"整桌人数",1,94,14,Ink,true);
-            if(k==0||CardRules.IsMahjong(k))L(c,k==0?"一名地主和两名农民":"好友入座后自动替换 AI",123,96,12,Sub,false,275).TextAlignment=TextAlignment.Right;
-            else L(c,"包含自己、好友和 AI",165,96,12,Sub,false,233).TextAlignment=TextAlignment.Right;
-            if(k==0||CardRules.IsMahjong(k)){
-                Box(c,0,118,400,36,Sea,12);L(c,k==0?"3 人桌":"固定四人桌   ·   空位由 AI 补齐",0,127,13,Ink,true,400,true);
-            }else Segments(c,k==2?new[]{"2 人","3 人","4 人","5 人","6 人"}:new[]{"2 人","3 人","4 人"},cardSize-2,i=>{cardSize=i+2;CardBuild();},116,400);
+            if(k==0)LandSetup(c);
+            else{
+                L(c,"整桌人数",1,94,14,Ink,true);
+                L(c,CardRules.IsMahjong(k)?"好友入座后自动替换 AI":"包含自己、好友和 AI",123,96,12,Sub,false,275).TextAlignment=TextAlignment.Right;
+                if(CardRules.IsMahjong(k)){
+                    Box(c,0,118,400,36,Sea,12);L(c,"固定四人桌   ·   空位由 AI 补齐",0,127,13,Ink,true,400,true);
+                }else Segments(c,k==2?new[]{"2 人","3 人","4 人","5 人","6 人"}:new[]{"2 人","3 人","4 人"},cardSize-2,i=>{cardSize=i+2;CardBuild();},116,400);
+            }
             L(c,"选择底注",1,162,14,Ink,true);
-            int recommended=CardRules.Recommend(k,cardSize,s.CardCoins);
+            int recommended=CardRules.Recommend(SelectedGame,cardSize,s.CardCoins);
             L(c,recommended==0?"当前推荐友谊局":"按余额推荐 "+F(recommended)+" 币",133,164,12,Green,true,264).TextAlignment=TextAlignment.Right;
             for(int j=0;j<CardRules.Units.Length;j++){
                 int value=CardRules.Units[j];bool on=value==cardUnit;
                 B(c,(j%4)*101.5,187+j/4*35,95.5,30,value==0?"友谊局":F(value)+" 币",()=>{cardUnit=value;CardBuild();},
-                    on?Ink:value>CardRules.MaxRecommendedUnit?"#FCE8C6":White,on?White:value>CardRules.MaxRecommendedUnit?"#8D4F19":Ink,10,12).ToolTip=value==0?"不扣币、不记战绩":"每人另付 "+F(CardRules.Fee(value))+" 币 · 至少需 "+F(CardRules.Need(k,value,cardSize))+" 币";
+                    on?Ink:value>CardRules.MaxRecommendedUnit?"#FCE8C6":White,on?White:value>CardRules.MaxRecommendedUnit?"#8D4F19":Ink,10,12).ToolTip=value==0?"不扣币、不记战绩":"每人另付 "+F(CardRules.Fee(value))+" 币 · 至少需 "+F(CardRules.Need(SelectedGame,value,cardSize))+" 币";
             }
             Box(c,0,295,400,65,cardUnit==0?"#E4F3E9":"#FFF0D6",15);
             cardInfo=L(c,"",12,304,13.4,Ink,true,376);
             L(c,cardUnit==0?"以 2 分为底注，输赢不影响游戏币和战绩。":
-                "至少需 "+F(CardRules.Need(k,cardUnit,cardSize))+" 币 · 平局也收费，未结算免收。",12,331,12,Sub,false,376);
+                "至少需 "+F(CardRules.Need(SelectedGame,cardUnit,cardSize))+" 币 · "+(CardRules.Uncapped(SelectedGame)?"开局前选带入额，未结算免收。":"平局也收费，未结算免收。"),12,331,12,Sub,false,376);
             RefreshCardLimit();
-            L(c,CardRules.IsMahjong(k)?"每次行动 30 秒 · 四人同桌需 8.6.0 或更新版":cardSize>4?"5 至 6 人桌需全员使用 8.5.0 或更新版，空位由 AI 补齐":cardUnit>CardRules.MaxRecommendedUnit?"大额桌需 8.4.2 或更新版 · 每次行动限时 30 秒":"每次行动限时 30 秒，超时由 AI 接手这一步",1,368,12,cardUnit>CardRules.MaxRecommendedUnit?"#8A4917":Sub,true,398,true);
-            bool able=CardRules.Budget(k,cardUnit,cardSize,s.CardCoins,PetState.MaxTotal-s.CardNet)!=0;
+            L(c,CardRules.Advanced(SelectedGame)?(landOpen?"不封倍 · 实收实付以三方带入为限":"普通场 · 每份最多 12 倍")+" · 需 8.7.0":CardRules.IsMahjong(k)?"每次行动 30 秒 · 四人同桌需 8.6.0 或更新版":cardSize>4?"5 至 6 人桌需全员使用 8.5.0 或更新版，空位由 AI 补齐":cardUnit>CardRules.MaxRecommendedUnit?"大额桌需 8.4.2 或更新版 · 每次行动限时 30 秒":"每次行动限时 30 秒，超时由 AI 接手这一步",1,368,12,cardUnit>CardRules.MaxRecommendedUnit?"#8A4917":Sub,true,398,true);
+            bool able=CardRules.Budget(SelectedGame,cardUnit,cardSize,s.CardCoins,PetState.MaxTotal-s.CardNet)!=0;
             B(c,0,394,178,44,"和 AI 玩",()=>CardStart(true),Mint,Ink,14,14).IsEnabled=able;
             B(c,188,394,212,44,"创建好友桌",delegate{
                 CardStart(false);
@@ -82,11 +84,11 @@ namespace LaoWuCat
         void RefreshCardLimit()
         {
             if(cardInfo==null||cardChoice<0)return;
-            int need=CardRules.Need(cardChoice,cardUnit,cardSize);
-            long stake=CardSeated?table.Stake:CardRules.Budget(cardChoice,cardUnit,cardSize,s.CardCoins,PetState.MaxTotal-s.CardNet);
+            int need=CardRules.Need(SelectedGame,cardUnit,cardSize);
+            long stake=CardSeated?table.Stake:CardRules.Budget(SelectedGame,cardUnit,cardSize,s.CardCoins,PetState.MaxTotal-s.CardNet);
             int fee=CardRules.Fee(cardUnit);
             cardInfo.Text=cardUnit==0?"友谊局 · 不计币":stake==0&&s.CardCoins>=need?"接近记账上限，可选友谊局":stake==0?"还差 "+F(need-s.CardCoins)+" 币 · 入场费 "+F(fee)+" 币":
-                "入场费 "+F(fee)+" 币 · 含费上限 "+F(stake+fee)+" 币";
+                "入场费 "+F(fee)+" 币 · "+(CardRules.Uncapped(SelectedGame)?CardSeated&&!table.Hosting&&table.Ready?"已带入 "+F(stake):"可带入 "+F(stake):"含费上限 "+F(stake+fee))+" 币";
             cardInfo.Foreground=Art.B(stake==0?Alert:Ink);
         }
         static string SeatName(CardPerson p){return (p.AI?"AI · ":"")+p.Name;}
@@ -132,7 +134,7 @@ namespace LaoWuCat
                 B(c,0,394,160,44,pending?"取消邀请":"邀请好友",delegate{
                     if(pending){presence.Cancel();CardBuild();}else CardInvitePage();
                 },Mint,Ink,14,13).IsEnabled=pending||t.CanInvite;
-                B(c,170,394,230,44,t.CanStart?"开始游戏":"等待准备",()=>{if(!t.Begin())CardToast("请等所有人准备好");},Ink,White,14,14).IsEnabled=t.CanStart&&!HasInvitation;
+                B(c,170,394,230,44,t.CanStart?"开始游戏":"等待准备",()=>BeginConfirmed(t),Ink,White,14,14).IsEnabled=t.CanStart&&!HasInvitation;
             }else{
                 B(c,0,394,126,44,"离开牌桌",CardBack,Soft,Ink,14,13);
                 CardReadyButton(c,136,394,264,44,false);
@@ -142,7 +144,7 @@ namespace LaoWuCat
         {
             var t=table;
             B(c,x,y,w,h,t.Pending?"同步中…":t.Ready?"取消准备":again?"准备下一局":"我准备好了",
-                ()=>{if(!t.ToggleReady())CardToast("无法准备，请确认连接和余额");},
+                ()=>{if(!t.Ready&&t.OpenLand&&t.Unit>0){LandStakeAsk(2);return;}if(!t.ToggleReady())CardToast("无法准备，请确认连接和余额");},
                 t.Ready?Mint:Ink,t.Ready?Ink:White,13,13).IsEnabled=!t.LockedForUpdate&&t.Connected&&!t.Pending&&(t.Ready||t.Stake>0);
         }
         void TexasSeats(Canvas c)
@@ -172,7 +174,7 @@ namespace LaoWuCat
         {
             if(presence==null)return "";
             return (presence.Outgoing==null?"":presence.Outgoing.Id)+"|"+ServiceError+"|"+
-                string.Join(";",Friends.Select(p=>p.Id+p.Name+p.Skin+p.Busy+presence.CanCards(p.Id)+presence.CanSixCards(p.Id)+presence.CanMahjong(p.Id)));
+                string.Join(";",Friends.Select(p=>p.Id+p.Name+p.Skin+p.Busy+presence.CanCards(p.Id)+presence.CanSixCards(p.Id)+presence.CanMahjong(p.Id)+presence.CanWild(p.Id)));
         }
         void CardFriends(Canvas c,bool inviting)
         {
@@ -196,17 +198,19 @@ namespace LaoWuCat
                     bool six=presence!=null&&presence.CanSixCards(p.Id);
                     bool needsTiles=inviting&&table.TilesGame;
                     bool hasTiles=presence!=null&&presence.CanMahjong(p.Id);
-                    bool enabled=presence!=null&&presence.CanCards(p.Id)&&(!extended||six)&&(!needsTiles||hasTiles);
+                    bool needsWild=inviting&&CardRules.Advanced(table.GameCode);
+                    bool hasWild=presence!=null&&presence.CanWild(p.Id);
+                    bool enabled=presence!=null&&presence.CanCards(p.Id)&&(!extended||six)&&(!needsTiles||hasTiles)&&(!needsWild||hasWild);
                     bool sent=outgoing&&presence.Outgoing.Id==p.Id;
                     Box(list,0,y,329,55,Soft,13);PetArt(list,7,y+3,48,new Outfit{Skin=p.Skin},5,true);
-                    L(list,p.Name,64,y+7,13,Ink,true,157);L(list,p.Busy?"忙碌中":!enabled?(needsTiles?"需 8.6.0 · 待确认":extended?"需 8.5.0 · 等待确认":"等待连接或升级"):hasTiles?"支持麻将":six?"支持 6 人德州":"可邀请",64,y+28,11,enabled?Green:Sub,true,152);
+                    L(list,p.Name,64,y+7,13,Ink,true,157);L(list,p.Busy?"忙碌中":!enabled?(needsWild?"需 8.7.0 · 待确认":needsTiles?"需 8.6.0 · 待确认":extended?"需 8.5.0 · 等待确认":"等待连接或升级"):needsWild?"支持新版斗地主":hasTiles?"支持麻将":six?"支持 6 人德州":"可邀请",64,y+28,11,enabled?Green:Sub,true,152);
                     if(inviting){
                         B(list,224,y+10,95,35,sent?"取消邀请":"邀请",delegate{
                             if(presence==null||!CardSeated)return;
                             if(sent)presence.Cancel();
                             else if(table.TilesGame&&!presence.CanMahjong(p.Id))CardToast("请好友升级到 8.6.0 并保持在线");
                             else if(table.Size>4&&!presence.CanSixCards(p.Id))CardToast("请好友升级到 8.5.0 并保持在线");
-                            else if(table.CanInvite&&!HasInvitation)presence.InviteCards(p.Id,cardChoice,cardUnit);
+                            else if(table.CanInvite&&!HasInvitation)presence.InviteCards(p.Id,table.GameCode,cardUnit);
                             CardBuild();
                         },sent?Peach:Ink,sent?Alert:White,10,12).IsEnabled=sent||!HasInvitation&&enabled&&!p.Busy&&table.CanInvite;
                     }else L(list,enabled?"支持棋牌":"待确认",227,y+17,12,Sub,true,96,true);
@@ -246,10 +250,12 @@ namespace LaoWuCat
             Box(win,0,0,win.Width,win.Height,"#90102D29",23);
             var c=A(win,C(368,432),(win.Width-368)/2,(win.Height-432)/2);Box(c,0,0,368,432,Paper,19);
             string title=sheet=="arcade-log"?"老虎机与赛马明细":sheet=="wallet"?"游戏币明细":sheet=="rules"?"玩法说明 · "+(cardChoice==MahjongPicker?"麻将":CardRules.Names[cardChoice]):
-                sheet=="name"?"局域网上线":sheet=="invite"?"邀请好友":sheet=="peers"?"在线好友":sheet=="leave"?"离开牌桌":
+                sheet=="land-play"?"选择这手牌的出法":sheet=="land-stake"?"不封倍场 · 确认带入":sheet=="name"?"局域网上线":sheet=="invite"?"邀请好友":sheet=="peers"?"在线好友":sheet=="leave"?"离开牌桌":
                 sheet=="pots"?"底池分配":sheet=="peer"?"查看玩家手牌":sheet=="record"?"本局记录":sheet=="raise"?"调整下注":"牌局详情";
             L(c,title,18,14,17,Ink,true,297);
             IconButton(c,321,9,34,"close","返回牌桌",()=>CardShow(""),Soft);
+            if(sheet=="land-play"){LandPickSheet(c);return;}
+            if(sheet=="land-stake"){LandStakeSheet(c);return;}
             if(sheet=="name"){CardNameSheet(c);return;}
             if(sheet=="invite"||sheet=="peers"){CardFriends(c,sheet=="invite");return;}
             if(sheet=="leave"){
@@ -268,6 +274,7 @@ namespace LaoWuCat
             if(sheet=="pots"){TexasPots(c);return;}
             if(sheet=="arcade-log"){ArcadeHistory(c);return;}
             if(sheet=="rules"){
+                if(cardChoice==0){LandRulesSheet(c);return;}
                 if(CardRules.IsMahjong(cardChoice)||cardChoice==MahjongPicker){MahjongGuide(c);return;}
                 Paragraph(c,CardRules.Explain(cardChoice),19,57,329,13,Ink);
                 Paragraph(c,"每次行动限时 30 秒。超时由 AI 代行一步，断线前未结算的牌局作废。",19,323,329,12,Green);

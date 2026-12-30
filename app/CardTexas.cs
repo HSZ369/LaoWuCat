@@ -75,6 +75,7 @@ namespace LaoWuCat
                 player.Role = Role(i, Button, N);
                 player.Folded = folded[i];
                 player.Bet = Over ? Bets[i] : street[i];
+                player.Committed = Bets[i];
                 player.Stack = Over ? Risk[i] + Delta[i] : Stack(i);
                 if (showdown && !folded[i]) player.Cards = Hands[i].ToArray();
             }
@@ -479,12 +480,13 @@ namespace LaoWuCat
             return points / trials;
         }
 
-        // A large call must not scare the bot off a guaranteed split, even
-        // when the board plays and the pot-odds estimate is close to even.
-        static bool CanLoseRiver(int[] hole, int[] board)
+        // On the river there are exactly C(45,2) possible opposing hands.
+        // This also distinguishes a locked chop from a hand that can win.
+        internal static double River(int[] hole, int[] board, out int wins, out int losses)
         {
             int[] test = board.Concat(hole).ToArray();
-            int mine = Value(test);
+            int mine = Evaluate(test);
+            wins = losses = 0;
             var used = new bool[52];
             foreach (int card in test) used[card] = true;
             for (int a = 0; a < 51; a++)
@@ -495,10 +497,12 @@ namespace LaoWuCat
                 {
                     if (used[b]) continue;
                     test[6] = b;
-                    if (Value(test) > mine) return true;
+                    int other = Value(test);
+                    if (other > mine) losses++;
+                    else if (other < mine) wins++;
                 }
             }
-            return false;
+            return .5 + (wins-losses) / 1980.0;
         }
 
         internal static CardMove Decide(CardView view, int seat, int unit, Random rng)
@@ -508,7 +512,7 @@ namespace LaoWuCat
             long current = view.Seats.Max(s => s.Bet);
             long call = Math.Min(hero.Stack, current - hero.Bet);
             // Exclude the part of other bets above the most we could cover.
-            long pot = view.Pot - view.Seats.Sum(s => Math.Max(0L, s.Bet - hero.Bet - hero.Stack));
+            long pot = view.Pot - view.Seats.Sum(s => Math.Max(0L, s.Committed - hero.Committed - hero.Stack));
             // Equity below assumes every live player stays. On an unopened
             // multiway pot, price the same field of callers. Using only the
             // posted blinds here made the first six-handed seat fold nearly
@@ -519,29 +523,50 @@ namespace LaoWuCat
                     if (other != hero && !other.Folded)
                         pending += Math.Min(other.Stack, current - other.Bet);
             double odds = call / Math.Max(1.0, pot + call + pending);
-            double equity = Equity(hero.Cards, view.Board, others, rng, view.Board.Length == 0 ? 240 : 180);
-            double noise = (rng.NextDouble() - .5) * .07;
             double pressure = Math.Min(1.0, call / (double)Math.Max(1L, hero.Stack));
-            double threshold = odds + .12 * pressure + (view.Board.Length == 0 && call > unit ? .04 : 0);
-            if (call > 0 && equity + noise < threshold &&
-                (view.Board.Length < 5 || CanLoseRiver(hero.Cards, view.Board)))
+            double relative = Math.Min(1.0, call / (double)Math.Max(unit, pot - call));
+            bool pre = view.Board.Length == 0, river = view.Board.Length == 5;
+            bool unopened = pre && current == unit;
+            // A large voluntary raise represents a stronger range than a
+            // posted blind. A free check always remains free.
+            double margin = unopened ? .002 : Math.Min(.23, .065*pressure + relative*(river?.17:.105));
+            if (pre && current > 3L*unit) margin += .042;
+            double threshold = odds + margin;
+            int wins = 0, losses = 1;
+            double equity = river ? River(hero.Cards, view.Board, out wins, out losses) : 0;
+            if (river && wins==0 && losses==0) return new CardMove(call > 0 ? "call" : "check");
+            if (!river || others>1)
+            {
+                int trials = pre ? 420 : 360;
+                equity = Equity(hero.Cards, view.Board, others, rng, trials);
+                // Spend more work only on decisions close enough to flip.
+                if (Math.Abs(equity-threshold)<.055 || Math.Abs(equity-1.0/(others+1)-.14)<.04)
+                    equity = (equity + 2*Equity(hero.Cards, view.Board, others, rng, trials*2))/3;
+            }
+            if (call > 0 && equity < threshold && losses != 0)
                 return new CardMove("fold");
 
             var raise = view.Actions.FirstOrDefault(a => a.Id == "raise");
             bool mayShove = view.Actions.Any(a => a.Id == "allin");
             double edge = equity - 1.0 / (others + 1);
-            bool value = edge + noise > .13 && rng.NextDouble() < Math.Min(.93, .38 + edge*1.25);
-            bool bluff = call == 0 && hero.Stack > pot && others == 1 && rng.NextDouble() < .065;
+            double required = .12 + (call>unit?.08:0) + (river?.045:0);
+            bool value = (edge>required && equity>threshold+.05 && rng.NextDouble()<Math.Min(.96,.48+edge*1.35))
+                      || (river && losses==0 && wins>600);
+            // Semi-bluff in position with a live draw, never raise an empty
+            // side pot and never turn a hopeless river into a random shove.
+            bool inPosition = hero.Role.StartsWith("庄", StringComparison.Ordinal);
+            bool bluff = !pre && !river && call == 0 && hero.Stack > 2*pot && others == 1 &&
+                equity>.24 && equity<.46 && rng.NextDouble()<(inPosition?.20:.045);
             if ((value || bluff) && mayShove)
             {
-                if (value && (hero.Stack - call <= pot + call || (equity > .90 && rng.NextDouble() < .23)))
+                if (value && (hero.Stack - call <= pot + call || (equity > .94 && hero.Stack <= 2*(pot+call))))
                     return new CardMove("allin");
                 if (raise != null)
                 {
                     double fraction = bluff ? .44 : .48 + rng.NextDouble() * .39;
                     long target = current + (long)Math.Round((pot + call) * fraction);
                     target = Math.Max(raise.Min, Math.Min(target, raise.Max));
-                    if (target >= raise.Max) return new CardMove("allin");
+                    if (target >= raise.Max) return new CardMove(bluff?"check":"allin");
                     return new CardMove("raise", target);
                 }
             }

@@ -21,7 +21,7 @@ namespace LaoWuCat
             readonly long startingCoins;
             internal CardRoomBench(int kind,int unit,int size)
             {
-                title=CardRules.Names[kind]+" / "+unit;
+                title=CardRules.GameName(kind)+" / "+unit;
                 startingCoins=Math.Max(700000L,2L*(CardRules.Limit(kind,unit,size)+CardRules.Fee(unit)));
                 Rooms=new CardRoom[size];States=new PetState[size];Saves=new int[size];Clients=new CardWire[size];
                 var peers=new LanPlayer[size];
@@ -45,7 +45,7 @@ namespace LaoWuCat
                     }
                     Wait(()=>Rooms.All(r=>r.Size==size&&r.Humans==size&&r.View==null),"synchronised lobby");
                     Check(Rooms.Select(r=>r.Me).Distinct().Count()==size&&Owner.Me==0&&
-                        Rooms.All(r=>r.Kind==kind&&r.Unit==unit),"seat, game and unit assigned by host");
+                        Rooms.All(r=>r.Kind==CardRules.Family(kind)&&r.GameCode==kind&&r.Unit==unit),"seat, game and unit assigned by host");
                 }catch{Dispose();throw;}
             }
             internal void Pulse()
@@ -107,7 +107,10 @@ namespace LaoWuCat
             }
             static bool SameView(CardView actual,CardView expected)
             {
-                if(actual==null||actual.Over!=expected.Over||actual.Turn!=expected.Turn||
+                if(actual==null||(actual.Land==null)!=(expected.Land==null)||actual.Land!=null&&
+                    (actual.Land.Sky!=expected.Land.Sky||actual.Land.Earth!=expected.Land.Earth||actual.Land.Lead!=expected.Land.Lead||
+                    actual.Land.Hint!=expected.Land.Hint||actual.Land.Multiplier!=expected.Land.Multiplier)||
+                    actual.Over!=expected.Over||actual.Turn!=expected.Turn||
                     actual.Stage!=expected.Stage||actual.LastSeat!=expected.LastSeat||actual.Pot!=expected.Pot||
                     !actual.Board.SequenceEqual(expected.Board)||!actual.Trick.SequenceEqual(expected.Trick)||
                     !actual.Extra.SequenceEqual(expected.Extra)||actual.Second!=expected.Second||
@@ -187,6 +190,17 @@ namespace LaoWuCat
                     Check(bench.States.All(s=>s.CardNet==0&&s.CardFees==0&&s.CardRounds==0&&s.CardWins==0&&s.LastCardRound==""),
                         "unfinished table must not settle");
                 }
+            }
+        }
+        internal static void WildRooms()
+        {
+            for(int code=6;code<=10;code++){
+                using(var bench=new CardRoomBench(code,100000,3)){
+                    bench.Play(1,null,true);bench.Play(2);
+                    bench.Owner.Lobby();bench.Wait(()=>bench.Rooms.All(x=>x.View==null),"lobby");
+                }
+                using(var bench=new CardRoomBench(code,0,3))bench.Play(1);
+                Console.WriteLine("PASS three seats "+CardRules.GameName(code)+" friendly + high + rematch");
             }
         }
         internal static void CardRoomTests()

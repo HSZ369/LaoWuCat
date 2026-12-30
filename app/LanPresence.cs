@@ -53,10 +53,11 @@ namespace LaoWuCat
             internal readonly ChatPeer Chat=new ChatPeer();
             internal LanPlayer Card;
             internal IPEndPoint Address;
-            internal long Heard,Sequence,RpsUntil,RpsAnnounce,CardsUntil,SixUntil,MahjongUntil,TableChatUntil;
+            internal long Heard,Sequence,RpsUntil,RpsAnnounce,CardsUntil,SixUntil,MahjongUntil,TableChatUntil,WildUntil;
         }
         internal bool CanTableChat(string id){return CanCards(id)&&Now<peers[id].TableChatUntil;}
         internal bool CanMahjong(string id){return CanCards(id)&&Now<peers[id].MahjongUntil;}
+        internal bool CanWild(string id){return CanCards(id)&&Now<peers[id].WildUntil;}
         internal bool CanSixCards(string id){return CanCards(id)&&Now<peers[id].SixUntil;}
         enum Mode { Battle, Rps, Cards }
         enum Step { Asking, Incoming, Accepted, Sealing, Opening, Hosting, Joining }
@@ -314,6 +315,7 @@ namespace LaoWuCat
                     if(p.RpsUntil!=0&&Now>=p.RpsUntil){p.RpsUntil=0;dirty=true;}
                     if(p.TableChatUntil!=0&&Now>=p.TableChatUntil){p.TableChatUntil=0;dirty=true;}
                     if(p.MahjongUntil!=0&&Now>=p.MahjongUntil){p.MahjongUntil=0;dirty=true;}
+                    if(p.WildUntil!=0&&Now>=p.WildUntil){p.WildUntil=0;dirty=true;}
                     if(p.SixUntil!=0&&Now>=p.SixUntil){p.SixUntil=0;dirty=true;}
                     if(p.CardsUntil!=0&&Now>=p.CardsUntil){p.CardsUntil=0;dirty=true;}
                 }
@@ -372,6 +374,11 @@ namespace LaoWuCat
                 peer.TableChatUntil=Now+15000;
                 return;
             }
+            if(f[1]=="LAND870"&&f.Length==5&&f[4]=="1"){
+                if(peer.WildUntil==0)dirty=true;
+                peer.WildUntil=Now+15000;
+                return;
+            }
             if(f[1]=="MAHJONG"&&f.Length==5&&f[4]=="1"){
                 if(peer.MahjongUntil==0)dirty=true;
                 peer.MahjongUntil=Now+15000;
@@ -420,6 +427,7 @@ namespace LaoWuCat
                     Send(peer.Address,"CARDS|"+Id+"|"+peer.Card.Id+"|1");
                     Send(peer.Address,"TEXAS|"+Id+"|"+peer.Card.Id+"|6");
                     Send(peer.Address,"MAHJONG|"+Id+"|"+peer.Card.Id+"|1");
+                    Send(peer.Address,"LAND870|"+Id+"|"+peer.Card.Id+"|1");
                     Send(peer.Address,"TABLECHAT|"+Id+"|"+peer.Card.Id+"|1");
                 }
             }
@@ -462,7 +470,7 @@ namespace LaoWuCat
         {
             return Now>=offer.Until||Now-offer.Peer.Heard>=offlineMs||
                 RpsInvitation&&!CanRps(offer.Peer.Card.Id)||CardInvitation&&(!CanCards(offer.Peer.Card.Id)||
-                CardRules.IsMahjong(offer.Game)&&!CanMahjong(offer.Peer.Card.Id));
+                CardRules.Advanced(offer.Game)&&!CanWild(offer.Peer.Card.Id)||CardRules.IsMahjong(offer.Game)&&!CanMahjong(offer.Peer.Card.Id));
         }
         internal void Answer(bool accept)
         {
